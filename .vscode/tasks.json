@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "shell": {
+      "executable": "cmd.exe",
+      "args": ["/c"]
+    }
+  },
+  "tasks": [
+    {
+      "label": "Compila 3DSX",
+      "type": "shell",
+      "command": "make",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Compila e Invia a New 3DS",
+      "type": "shell",
+      "command": "make && 3dslink centipede-3ds.3dsx",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Pulisci Build (Clean)",
+      "type": "shell",
+      "command": "make clean",
+      "group": "build",
+      "problemMatcher": []
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+# Cartella e file temporanei di compilazione
+build/
+*.elf
+*.map
+*.o
+*.d
+*.bnr
+
+# Output generati dal Makefile (da allegare invece nelle GitHub Releases)
+*.3dsx
+*.cia
+*.smdh
+romfs/gfx/*.t3x
