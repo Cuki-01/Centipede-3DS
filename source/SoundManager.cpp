@@ -3,6 +3,16 @@
 #include <cstdlib>
 #include <cstring>
 
+namespace {
+    // Limitatore dolce per massimizzare il volume sugli speaker del 3DS senza clipping
+    inline s16 toBoostedPCM16(float sample, float gain = 1.65f) {
+        float x = sample * gain;
+        if (x > 1.0f) x = 1.0f;
+        else if (x < -1.0f) x = -1.0f;
+        return static_cast<s16>(x * 31500.0f);
+    }
+}
+
 void SoundManager::init() {
     if (R_FAILED(ndspInit())) {
         initialized = false;
@@ -11,7 +21,7 @@ void SoundManager::init() {
 
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
 
-    // Canali 0..4: Effetti sonori
+    // Canali 0..4: Effetti sonori ad alto volume per gli speaker del 3DS
     for (int ch = 0; ch < SFX_CHANNELS; ch++) {
         ndspChnReset(ch);
         ndspChnSetInterp(ch, NDSP_INTERP_LINEAR);
@@ -19,22 +29,22 @@ void SoundManager::init() {
         ndspChnSetFormat(ch, NDSP_FORMAT_MONO_PCM16);
 
         float mix[12] = {0};
-        mix[0] = 0.70f;
-        mix[1] = 0.70f;
+        mix[0] = 1.0f;
+        mix[1] = 1.0f;
         ndspChnSetMix(ch, mix);
 
         std::memset(&channelBufs[ch], 0, sizeof(ndspWaveBuf));
         channelBufs[ch].status = NDSP_WBUF_FREE;
     }
 
-    // Canale 5: Musica di sottofondo (volume bilanciato per gli speaker del 3DS)
+    // Canale 5: Musica di sottofondo ben udibile anche a metà volume dello slider
     ndspChnReset(BGM_CHANNEL);
     ndspChnSetInterp(BGM_CHANNEL, NDSP_INTERP_LINEAR);
     ndspChnSetRate(BGM_CHANNEL, 22050.0f);
     ndspChnSetFormat(BGM_CHANNEL, NDSP_FORMAT_MONO_PCM16);
     float bgmMix[12] = {0};
-    bgmMix[0] = 0.55f;
-    bgmMix[1] = 0.55f;
+    bgmMix[0] = 0.85f;
+    bgmMix[1] = 0.85f;
     ndspChnSetMix(BGM_CHANNEL, bgmMix);
 
     generateSamples(SFX_SHOOT,      22050, 0.08f);
@@ -47,7 +57,6 @@ void SoundManager::init() {
     generateSamples(SFX_SCORPION,   22050, 0.38f);
     generateSamples(SFX_SPIDER,     22050, 0.28f);
     generateSamples(SFX_STEP,       22050, 0.045f);
-
 
     generateMusic(BGM_NORMAL, 22050);
     generateMusic(BGM_FRENZY, 22050);
@@ -72,34 +81,33 @@ void SoundManager::generateSamples(SoundEffect sfx, int sampleRate, float durati
         if (sfx == SFX_SHOOT) {
             float freq = 1400.0f - 1120.0f * t;
             phase += freq / sampleRate;
-            sample = (std::fmod(phase, 1.0f) < 0.5f ? 0.6f : -0.6f) * env;
+            sample = (std::fmod(phase, 1.0f) < 0.5f ? 0.65f : -0.65f) * env;
         }
         else if (sfx == SFX_MUSHROOM) {
             float freq = 420.0f + 350.0f * t;
             phase += freq / sampleRate;
-            sample = std::sin(phase * 6.28318f) * 0.65f * env;
+            sample = std::sin(phase * 6.28318f) * 0.72f * env;
         }
         else if (sfx == SFX_ENEMY_HIT) {
             float freq = 220.0f - 160.0f * t;
             phase += freq / sampleRate;
-            float sq = (std::fmod(phase, 1.0f) < 0.5f) ? 0.5f : -0.5f;
+            float sq = (std::fmod(phase, 1.0f) < 0.5f) ? 0.55f : -0.55f;
             float noise = (static_cast<float>(std::rand() % 2000) / 1000.0f) - 1.0f;
             sample = (sq * 0.55f + noise * 0.45f) * env;
         }
         else if (sfx == SFX_POWERUP) {
             float freq = (t < 0.33f) ? 523.25f : ((t < 0.66f) ? 659.25f : 1046.50f);
             phase += freq / sampleRate;
-            sample = (std::fmod(phase, 1.0f) < 0.5f ? 0.55f : -0.55f) * (1.0f - t * 0.5f);
+            sample = (std::fmod(phase, 1.0f) < 0.5f ? 0.60f : -0.60f) * (1.0f - t * 0.45f);
         }
         else if (sfx == SFX_PLAYER_HIT) {
             float freq = 130.0f - 95.0f * t;
             phase += freq / sampleRate;
-            float sq = (std::fmod(phase, 1.0f) < 0.5f) ? 0.5f : -0.5f;
+            float sq = (std::fmod(phase, 1.0f) < 0.5f) ? 0.55f : -0.55f;
             float noise = (static_cast<float>(std::rand() % 2000) / 1000.0f) - 1.0f;
-            sample = (sq * 0.4f + noise * 0.6f) * env;
+            sample = (sq * 0.45f + noise * 0.55f) * env;
         }
         else if (sfx == SFX_LEVEL_UP) {
-            // Fanfara a 4 note (Do5 - Mi5 - Sol5 - Do6)
             float freq = 523.25f;
             if (t >= 0.72f)      freq = 1046.50f;
             else if (t >= 0.48f) freq = 783.99f;
@@ -108,38 +116,34 @@ void SoundManager::generateSamples(SoundEffect sfx, int sampleRate, float durati
             phase += freq / sampleRate;
             float notePos = std::fmod(t, 0.24f) / 0.24f;
             float noteEnv = (t >= 0.72f) ? (1.0f - (t - 0.72f) / 0.28f) : (1.0f - notePos * 0.35f);
-            sample = (std::fmod(phase, 1.0f) < 0.5f ? 0.55f : -0.55f) * noteEnv;
+            sample = (std::fmod(phase, 1.0f) < 0.5f ? 0.60f : -0.60f) * noteEnv;
         }
-                else if (sfx == SFX_FLEA) {
-            // Fischio discendente tipico della pulce arcade (1850 Hz -> 380 Hz)
+        else if (sfx == SFX_FLEA) {
             float freq = 1850.0f - 1470.0f * t;
             phase += freq / sampleRate;
-            sample = std::sin(phase * 6.28318f) * 0.55f * (1.0f - t * 0.4f);
+            sample = std::sin(phase * 6.28318f) * 0.65f * (1.0f - t * 0.35f);
         }
         else if (sfx == SFX_SCORPION) {
-            // Trillo pulsante dello scorpione arcade
             float trill = std::sin(t * 28.0f * 6.28318f);
             float freq = 640.0f + 190.0f * trill;
             phase += freq / sampleRate;
-            sample = (std::fmod(phase, 1.0f) < 0.35f ? 0.50f : -0.50f) * (1.0f - t * 0.3f);
+            sample = (std::fmod(phase, 1.0f) < 0.35f ? 0.58f : -0.58f) * (1.0f - t * 0.3f);
         }
         else if (sfx == SFX_SPIDER) {
-            // Cinguettio warble tipico del ragno arcade (modulazione rapida tra 950 Hz e 1550 Hz)
             float warble = std::sin(t * 42.0f * 6.28318f);
             float freq = 1250.0f + 300.0f * warble;
             phase += freq / sampleRate;
-            float amp = std::sin(t * 3.14159f) * 0.42f; // Inviluppo morbido senza click
+            float amp = std::sin(t * 3.14159f) * 0.55f;
             sample = std::sin(phase * 6.28318f) * amp;
         }
         else if (sfx == SFX_STEP) {
-            // Battito grave ritmico dei passi del millepiedi (90 Hz -> 55 Hz)
-            float freq = 90.0f - 35.0f * t;
+            float freq = 110.0f - 40.0f * t; // Leggermente più presente sugli speaker piccoli del 3DS
             phase += freq / sampleRate;
             float bass = 4.0f * std::fabs(std::fmod(phase, 1.0f) - 0.5f) - 1.0f;
-            sample = bass * 0.48f * env;
+            sample = bass * 0.60f * env;
         }
 
-        buf[i] = static_cast<s16>(sample * 24000.0f);
+        buf[i] = toBoostedPCM16(sample, 1.55f);
     }
 
     DSP_FlushDataCache(buf, bufferSize);
@@ -149,8 +153,6 @@ void SoundManager::generateSamples(SoundEffect sfx, int sampleRate, float durati
 }
 
 void SoundManager::generateMusic(MusicTrack track, int sampleRate) {
-    // Giro arcade in La minore spostato su ottave medio-alte (196 Hz - 659 Hz)
-    // per essere nitido e ben udibile anche sugli speaker integrati del 3DS
     const float normalNotes[16] = {
         220.00f, 329.63f, 261.63f, 329.63f,
         293.66f, 349.23f, 329.63f, 261.63f,
@@ -179,12 +181,11 @@ void SoundManager::generateMusic(MusicTrack track, int sampleRate) {
 
     for (int step = 0; step < 16; step++) {
         float freq = notes[step];
-        float bassFreq = freq * 0.5f; // Sotto-ottava per dare corpo senza perdere definizione
+        float bassFreq = freq * 0.5f;
 
         for (int s = 0; s < samplesPerStep; s++) {
             float st = static_cast<float>(s) / static_cast<float>(samplesPerStep);
 
-            // Inviluppo pulito con attack morbido (evita click tra una nota e l'altra)
             float env = 1.0f;
             if (st < 0.04f) {
                 env = st / 0.04f;
@@ -199,16 +200,14 @@ void SoundManager::generateMusic(MusicTrack track, int sampleRate) {
             float p = std::fmod(phase, 1.0f);
             float bp = std::fmod(bassPhase, 1.0f);
 
-            // Lead chiptune (onda quadra 25% duty) + basso triangolare morbido
-            float lead = (p < 0.25f) ? 0.55f : -0.55f;
+            float lead = (p < 0.25f) ? 0.62f : -0.62f;
             float bass = 4.0f * std::fabs(bp - 0.5f) - 1.0f;
             float sample = (lead * 0.60f + bass * 0.40f) * env;
 
-            buf[step * samplesPerStep + s] = static_cast<s16>(sample * 21000.0f);
+            buf[step * samplesPerStep + s] = toBoostedPCM16(sample, 1.65f);
         }
     }
 
-    // Micro-fade sui bordi del buffer per eliminare qualsiasi click alla ripetizione del loop
     int edgeSamples = 64;
     for (int i = 0; i < edgeSamples && i < totalSamples; i++) {
         float fade = static_cast<float>(i) / static_cast<float>(edgeSamples);
@@ -222,7 +221,7 @@ void SoundManager::generateMusic(MusicTrack track, int sampleRate) {
 }
 
 void SoundManager::play(SoundEffect sfx) {
-    if (!initialized || audioMode == 2) return; // Silenziato se MUTED
+    if (!initialized || audioMode == 2) return;
     if (sfx < 0 || sfx >= SFX_COUNT || !audioBuffers[sfx]) return;
 
     int ch = nextChannel;
@@ -240,7 +239,7 @@ void SoundManager::play(SoundEffect sfx) {
 
 void SoundManager::setMusic(MusicTrack track) {
     if (!initialized) return;
-    if (audioMode != 0) { // Musica disattivata in SFX ONLY o MUTED
+    if (audioMode != 0) {
         stopMusic();
         return;
     }
