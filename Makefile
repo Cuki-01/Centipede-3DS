@@ -138,7 +138,7 @@ $(DEPSDIR)/romfs.bin	:	$(OUTPUT).3dsx
 
 $(OUTPUT).cia	:	$(OUTPUT).3dsx $(DEPSDIR)/banner.bnr $(DEPSDIR)/romfs.bin $(TOPDIR)/app.rsf
 	@echo building $(notdir $@)
-	@makerom -f cia -o $@ -elf $(OUTPUT).elf -rsf $(TOPDIR)/app.rsf -desc app:4 -icon $(OUTPUT).smdh -banner $(DEPSDIR)/banner.bnr -romfs $(DEPSDIR)/romfs.bin -exefslogo -target t
+	@makerom -f cia -o $@ -elf $(OUTPUT).elf -rsf $(TOPDIR)/app.rsf -desc app:4 -icon $(OUTPUT).smdh -banner $(DEPSDIR)/banner.bnr -romfs $(DEPSDIR)/romfs.bin -exefslogo -target t -major 1 -minor 0 -micro 0
 
 $(OFILES_SOURCES) : $(HFILES)
 
