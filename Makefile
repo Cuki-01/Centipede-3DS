@@ -21,7 +21,7 @@ GRAPHICS	:=	gfx
 ROMFS		:=	romfs
 
 APP_TITLE	:=	Centipede 3DS
-APP_DESCRIPTION	:=	Classic Arcade Remake
+APP_DESCRIPTION	:=	Modern Arcade Remake
 APP_AUTHOR	:=	Cuki
 
 #---------------------------------------------------------------------------------

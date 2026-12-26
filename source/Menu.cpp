@@ -2,6 +2,7 @@
 #include "sprites.h"
 #include <cstdio>
 #include "ArcadeFont.hpp"
+#include "Config.hpp"
 
 void Menu::reset() {
     activeTab = 0;
@@ -277,7 +278,7 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
                     C2D_SpriteSetScale(&bSpr, 1.8f, 1.8f);
                     C2D_SpriteSetPos(&bSpr, 178.0f - k * 18.0f, 108.0f);
                     C2D_SpriteSetDepth(&bSpr, 0.5f);
-                    C2D_DrawSprite(&bSpr);
+                    drawBrightSprite(&bSpr);
                 }
                 C2D_Sprite hSpr;
                 C2D_SpriteFromSheet(&hSpr, sheet, hIdx);
@@ -285,7 +286,7 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
                 C2D_SpriteSetScale(&hSpr, 1.8f, 1.8f);
                 C2D_SpriteSetPos(&hSpr, 178.0f, 108.0f);
                 C2D_SpriteSetDepth(&hSpr, 0.5f);
-                C2D_DrawSprite(&hSpr);
+                drawBrightSprite(&hSpr);
             } else if (infoEnemyIdx == 4) {
                 C2D_Sprite dSpr, sSpr;
                 C2D_SpriteFromSheet(&dSpr, sheet, sprites_doublelaser_idx);
@@ -293,14 +294,14 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
                 C2D_SpriteSetScale(&dSpr, 1.8f, 1.8f);
                 C2D_SpriteSetPos(&dSpr, 136.0f, 108.0f);
                 C2D_SpriteSetDepth(&dSpr, 0.5f);
-                C2D_DrawSprite(&dSpr);
+                drawBrightSprite(&dSpr);
 
                 C2D_SpriteFromSheet(&sSpr, sheet, sprites_shield_idx);
                 C2D_SpriteSetCenter(&sSpr, 0.5f, 0.5f);
                 C2D_SpriteSetScale(&sSpr, 1.8f, 1.8f);
                 C2D_SpriteSetPos(&sSpr, 184.0f, 108.0f);
                 C2D_SpriteSetDepth(&sSpr, 0.5f);
-                C2D_DrawSprite(&sSpr);
+                drawBrightSprite(&sSpr);
             } else {
                 size_t idx = sprites_spider_0_idx;
                 if (infoEnemyIdx == 1) idx = (frame == 0) ? sprites_spider_0_idx : sprites_spider_1_idx;
@@ -313,7 +314,7 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
                 C2D_SpriteSetScale(&eSpr, 2.0f, 2.0f);
                 C2D_SpriteSetPos(&eSpr, 160.0f, 108.0f);
                 C2D_SpriteSetDepth(&eSpr, 0.5f);
-                C2D_DrawSprite(&eSpr);
+                drawBrightSprite(&eSpr);
             }
         }
 

@@ -567,7 +567,7 @@ void Game::renderTop(float eyeOffset) {
             C2D_DrawRectSolid(sx - eyeOffset * 3.2f, sy, -0.5f, 1.5f, 1.5f, C2D_Color32(lum, lum + 15, lum + 35, 255));
         }
 
-        if (spriteSheet) {
+                if (spriteSheet) {
             float decoX[4] = {48.0f, 352.0f, 72.0f, 328.0f};
             float decoY[4] = {48.0f, 48.0f, 185.0f, 185.0f};
             for (int i = 0; i < 4; i++) {
@@ -575,17 +575,17 @@ void Game::renderTop(float eyeOffset) {
                 C2D_SpriteFromSheet(&mSpr, spriteSheet, sprites_mushroom_4_idx);
                 C2D_SpriteSetCenter(&mSpr, 0.5f, 0.5f);
                 C2D_SpriteSetPos(&mSpr, decoX[i] - eyeOffset * 1.4f, decoY[i]);
-                C2D_DrawSprite(&mSpr);
+                drawBrightSprite(&mSpr);
             }
 
-            for (int i = 9; i >= 1; i--) {
-                int segFrame = ((animTimer / 6) + i) % 2;
+            for (int i = 10; i >= 1; i--) {
+                int segFrame = (frame + i) % 2;
                 size_t bodyIdx = (segFrame == 0) ? sprites_centipede_body_0_idx : sprites_centipede_body_1_idx;
                 C2D_Sprite bSpr;
                 C2D_SpriteFromSheet(&bSpr, spriteSheet, bodyIdx);
                 C2D_SpriteSetCenter(&bSpr, 0.5f, 0.5f);
                 C2D_SpriteSetPos(&bSpr, titleCentipedeX - (i * 10.5f) + eyeOffset * 0.8f, 145.0f);
-                C2D_DrawSprite(&bSpr);
+                drawBrightSprite(&bSpr);
             }
 
             size_t headIdx = (frame == 0) ? sprites_centipede_head_0_idx : sprites_centipede_head_1_idx;
@@ -593,13 +593,13 @@ void Game::renderTop(float eyeOffset) {
             C2D_SpriteFromSheet(&hSpr, spriteSheet, headIdx);
             C2D_SpriteSetCenter(&hSpr, 0.5f, 0.5f);
             C2D_SpriteSetPos(&hSpr, titleCentipedeX + eyeOffset * 1.1f, 145.0f);
-            C2D_DrawSprite(&hSpr);
+            drawBrightSprite(&hSpr);
         }
 
         // Titolo con ombra 3D profonda e scritta principale in rilievo
         drawText(topTextBuf, "CENTIPEDE", 203.0f - eyeOffset * 1.5f, 67.0f, 1.38f, C2D_Color32(10, 75, 25, 255), true);
         drawText(topTextBuf, "CENTIPEDE", 200.0f + eyeOffset * 2.2f, 64.0f, 1.38f, green, true);
-        drawText(topTextBuf, "NEW 3DS EDITION", 200.0f + eyeOffset * 1.4f, 106.0f, 0.55f, yellow, true);
+        drawText(topTextBuf, "3DS ARCADE EDITION", 200.0f + eyeOffset * 1.4f, 106.0f, 0.55f, yellow, true);
         drawText(topTextBuf, "v1.0", 18.0f - eyeOffset * 0.6f, 216.0f, 0.55f, gray, false, false);
         drawText(topTextBuf, "by Cuki", 382.0f + eyeOffset * 0.6f, 216.0f, 0.55f, gray, false, true);
 
@@ -641,7 +641,7 @@ void Game::renderTop(float eyeOffset) {
             C2D_SpriteFromSheet(&pSpr, spriteSheet, pIdx);
             C2D_SpriteSetCenter(&pSpr, 0.5f, 0.5f);
             C2D_SpriteSetPos(&pSpr, d.x + shakeX + eyeOffset * 0.9f, d.y + shakeY);
-            C2D_DrawSprite(&pSpr);
+            drawBrightSprite(&pSpr);
         }
     }
 
@@ -748,7 +748,7 @@ void Game::renderBottom() {
         C2D_SpriteSetCenter(&spr, 0.5f, 0.5f);
         C2D_SpriteSetPos(&spr, 102.0f, 97.0f);
         C2D_SpriteSetDepth(&spr, 0.5f);
-        C2D_DrawSprite(&spr);
+        drawBrightSprite(&spr);
     }
     std::snprintf(buf, sizeof(buf), "x%d", lives);
     drawText(botTextBuf, buf, 114.0f, 89.0f, 0.58f, white);
@@ -817,7 +817,7 @@ void Game::renderBottom() {
                 C2D_SpriteSetCenter(&dSpr, 0.5f, 0.5f);
                 C2D_SpriteSetPos(&dSpr, iconX, 166.0f);
                 C2D_SpriteSetDepth(&dSpr, 0.5f);
-                C2D_DrawSprite(&dSpr);
+                drawBrightSprite(&dSpr);
                 iconX += 26.0f;
             }
             if (player.isShieldActive()) {
@@ -826,7 +826,7 @@ void Game::renderBottom() {
                 C2D_SpriteSetCenter(&sSpr, 0.5f, 0.5f);
                 C2D_SpriteSetPos(&sSpr, iconX, 166.0f);
                 C2D_SpriteSetDepth(&sSpr, 0.5f);
-                C2D_DrawSprite(&sSpr);
+                drawBrightSprite(&sSpr);
             }
         }
 

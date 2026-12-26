@@ -799,6 +799,11 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                 grid.poisonAtPixel(scorpion.x, scorpion.y);
             }
 
+            float midX = scorpion.x - scorpion.vx * 0.5f;
+            if (grid.isBlockedAtPixel(midX, scorpion.y)) {
+                grid.poisonAtPixel(midX, scorpion.y);
+            }
+
             if (!player.isInvulnerable() && std::fabs(scorpion.x - player.getX()) < 11.0f && std::fabs(scorpion.y - player.getY()) < 10.0f) {
                 scorpion.active = false;
                 scorpion.spawnTimer = 300;
@@ -867,7 +872,7 @@ void EnemyManager::render(C2D_SpriteSheet sheet, int animTimer, float shakeX, fl
             float drawAngle = (seg.dirX == -1) ? -seg.angle : seg.angle;
             C2D_SpriteSetScale(&spr, static_cast<float>(seg.dirX), 1.0f);
             C2D_SpriteSetRotation(&spr, drawAngle);
-            C2D_DrawSprite(&spr);
+            drawBrightSprite(&spr);
         }
     }
 
@@ -877,7 +882,7 @@ void EnemyManager::render(C2D_SpriteSheet sheet, int animTimer, float shakeX, fl
         C2D_SpriteFromSheet(&sSpr, sheet, spiderIdx);
         C2D_SpriteSetCenter(&sSpr, 0.5f, 0.5f);
         C2D_SpriteSetPos(&sSpr, spider.x + shakeX - eyeOffset * 0.35f, spider.y + shakeY);
-        C2D_DrawSprite(&sSpr);
+        drawBrightSprite(&sSpr);
     }
 
     if (flea.active) {
@@ -887,7 +892,7 @@ void EnemyManager::render(C2D_SpriteSheet sheet, int animTimer, float shakeX, fl
         C2D_SpriteFromSheet(&fSpr, sheet, fleaIdx);
         C2D_SpriteSetCenter(&fSpr, 0.5f, 0.5f);
         C2D_SpriteSetPos(&fSpr, flea.x + shakeX - eyeOffset * 0.20f, flea.y + shakeY);
-        C2D_DrawSprite(&fSpr);
+        drawBrightSprite(&fSpr);
     }
 
     if (scorpion.active) {
@@ -897,6 +902,6 @@ void EnemyManager::render(C2D_SpriteSheet sheet, int animTimer, float shakeX, fl
         C2D_SpriteSetCenter(&scSpr, 0.5f, 0.5f);
         C2D_SpriteSetPos(&scSpr, scorpion.x + shakeX - eyeOffset * 0.50f, scorpion.y + shakeY);
         C2D_SpriteSetScale(&scSpr, static_cast<float>(scorpion.dirX), 1.0f);
-        C2D_DrawSprite(&scSpr);
+        drawBrightSprite(&scSpr);
     }
 }

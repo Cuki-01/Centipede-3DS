@@ -1,6 +1,6 @@
 # Centipede 3DS
 
-A faithful arcade remake of the 1981 classic **Centipede**, built from scratch in C++ for the **Nintendo 3DS** family using `libctru` and `citro2d`.
+A modern arcade remake of the 1981 classic **Centipede**, built from scratch in C++ for the **Nintendo 3DS** family using `libctru` and `citro2d` — featuring classic arcade action enhanced with stereoscopic 3D depth, power-ups, and a combo multiplier system.
 
 ## Features
 
