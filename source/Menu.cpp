@@ -235,14 +235,14 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
             "WINDS THROUGH MUSHROOMS & SPLITS",
             "BOUNCES BELOW & EATS MUSHROOMS",
             "SPAWNS AT LVL 2+ IF LOW MUSHROOMS",
-            "SPAWNS AT LVL 4+ & POISONS FUNGI",
+            "SPAWNS AT LVL 4+ & POISONS MUSHROOMS",
             "DOUBLE LASER: TWIN RAPID FIRE"
         };
         const char* desc2[5] = {
             "TRIPLE POINTS IN FRENZY WAVES!",
-            "CLOSER TO SHIP = MORE POINTS!",
-            "DROPS FUNGI & SPEEDS UP ON HIT",
-            "PURPLE FUNGI MAKE CENTIPEDE DIVE",
+            "CLOSER TO BUG BLASTER = MORE POINTS!",
+            "DROPS MUSHROOMS & SPEEDS UP ON HIT",
+            "PURPLE MUSHROOMS MAKE CENTIPEDE DIVE",
             "BLUE SHIELD: BLOCKS ONE ENEMY HIT"
         };
 

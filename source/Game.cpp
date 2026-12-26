@@ -549,6 +549,9 @@ void Game::renderTop(float eyeOffset) {
         C2D_TextBufClear(topTextBuf);
     }
 
+        // Bilanciamento diorama naturale (65%): profondità evidente senza ghosting sui funghi o testi
+    float e = eyeOffset * 0.65f;
+
     u32 green  = C2D_Color32(50, 235, 80, 255);
     u32 yellow = C2D_Color32(255, 232, 0, 255);
     u32 gray   = C2D_Color32(180, 180, 200, 255);
@@ -564,17 +567,17 @@ void Game::renderTop(float eyeOffset) {
             float sx = static_cast<float>((i * 73 + 19) % topW);
             float sy = static_cast<float>((i * 41 + 11 + (animTimer / 4)) % topH);
             u8 lum = (i % 3 == 0) ? 90 : 45;
-            C2D_DrawRectSolid(sx - eyeOffset * 3.2f, sy, -0.5f, 1.5f, 1.5f, C2D_Color32(lum, lum + 15, lum + 35, 255));
+            C2D_DrawRectSolid(sx - e * 2.0f, sy, -0.5f, 1.5f, 1.5f, C2D_Color32(lum, lum + 15, lum + 35, 255));
         }
 
-                if (spriteSheet) {
+        if (spriteSheet) {
             float decoX[4] = {48.0f, 352.0f, 72.0f, 328.0f};
             float decoY[4] = {48.0f, 48.0f, 185.0f, 185.0f};
             for (int i = 0; i < 4; i++) {
                 C2D_Sprite mSpr;
                 C2D_SpriteFromSheet(&mSpr, spriteSheet, sprites_mushroom_4_idx);
                 C2D_SpriteSetCenter(&mSpr, 0.5f, 0.5f);
-                C2D_SpriteSetPos(&mSpr, decoX[i] - eyeOffset * 1.4f, decoY[i]);
+                C2D_SpriteSetPos(&mSpr, decoX[i], decoY[i]); // Funghi sul piano neutro (0.0f)
                 drawBrightSprite(&mSpr);
             }
 
@@ -584,7 +587,7 @@ void Game::renderTop(float eyeOffset) {
                 C2D_Sprite bSpr;
                 C2D_SpriteFromSheet(&bSpr, spriteSheet, bodyIdx);
                 C2D_SpriteSetCenter(&bSpr, 0.5f, 0.5f);
-                C2D_SpriteSetPos(&bSpr, titleCentipedeX - (i * 10.5f) + eyeOffset * 0.8f, 145.0f);
+                C2D_SpriteSetPos(&bSpr, titleCentipedeX - (i * 10.5f) + e * 0.45f, 145.0f);
                 drawBrightSprite(&bSpr);
             }
 
@@ -592,16 +595,16 @@ void Game::renderTop(float eyeOffset) {
             C2D_Sprite hSpr;
             C2D_SpriteFromSheet(&hSpr, spriteSheet, headIdx);
             C2D_SpriteSetCenter(&hSpr, 0.5f, 0.5f);
-            C2D_SpriteSetPos(&hSpr, titleCentipedeX + eyeOffset * 1.1f, 145.0f);
+            C2D_SpriteSetPos(&hSpr, titleCentipedeX + e * 0.60f, 145.0f);
             drawBrightSprite(&hSpr);
         }
 
-        // Titolo con ombra 3D profonda e scritta principale in rilievo
-        drawText(topTextBuf, "CENTIPEDE", 203.0f - eyeOffset * 1.5f, 67.0f, 1.38f, C2D_Color32(10, 75, 25, 255), true);
-        drawText(topTextBuf, "CENTIPEDE", 200.0f + eyeOffset * 2.2f, 64.0f, 1.38f, green, true);
-        drawText(topTextBuf, "3DS ARCADE EDITION", 200.0f + eyeOffset * 1.4f, 106.0f, 0.55f, yellow, true);
-        drawText(topTextBuf, "v1.0", 18.0f - eyeOffset * 0.6f, 216.0f, 0.55f, gray, false, false);
-        drawText(topTextBuf, "by Cuki", 382.0f + eyeOffset * 0.6f, 216.0f, 0.55f, gray, false, true);
+        // Titolo con ombra sul piano vetro e testo leggermente sollevato
+        drawText(topTextBuf, "CENTIPEDE", 203.0f, 67.0f, 1.38f, C2D_Color32(10, 75, 25, 255), true);
+        drawText(topTextBuf, "CENTIPEDE", 200.0f + e * 0.90f, 64.0f, 1.38f, green, true);
+        drawText(topTextBuf, "3DS ARCADE EDITION", 200.0f + e * 0.55f, 106.0f, 0.55f, yellow, true);
+        drawText(topTextBuf, "v1.0", 18.0f, 216.0f, 0.55f, gray, false, false);
+        drawText(topTextBuf, "by Cuki", 382.0f, 216.0f, 0.55f, gray, false, true);
 
         if (fadeAlpha > 0.0f) {
             u8 a = static_cast<u8>(fadeAlpha * 255.0f);
@@ -610,57 +613,55 @@ void Game::renderTop(float eyeOffset) {
         return;
     }
 
-    // 1. Sfondo stellato a 2 livelli di parallasse (Z negativo: sta SEMPRE dietro a tutti gli sprite)
+    // 1. Sfondo stellato a due profondità dietro l'arena
     for (int i = 0; i < 24; i++) {
         float sx = static_cast<float>((i * 73 + 19) % topW);
         float sy = static_cast<float>((i * 41 + 11 + (animTimer / 5)) % topH);
-        C2D_DrawRectSolid(sx + shakeX - eyeOffset * 3.4f, sy + shakeY, -0.6f, 1.5f, 1.5f, C2D_Color32(35, 45, 70, 255));
+        C2D_DrawRectSolid(sx + shakeX - e * 2.2f, sy + shakeY, -0.6f, 1.5f, 1.5f, C2D_Color32(35, 45, 70, 255));
     }
     for (int i = 0; i < 16; i++) {
         float sx = static_cast<float>((i * 97 + 43) % topW);
         float sy = static_cast<float>((i * 59 + 23 + (animTimer / 3)) % topH);
-        C2D_DrawRectSolid(sx + shakeX - eyeOffset * 2.2f, sy + shakeY, -0.5f, 1.5f, 1.5f, C2D_Color32(60, 80, 115, 255));
+        C2D_DrawRectSolid(sx + shakeX - e * 1.2f, sy + shakeY, -0.5f, 1.5f, 1.5f, C2D_Color32(60, 80, 115, 255));
     }
 
-    // 2. Funghi in profondità media (-1.2f)
-    grid.render(spriteSheet, shakeX - eyeOffset * 1.2f, shakeY);
+    // 2. Funghi ancorati sul piano neutro (0.0f -> zero ghosting)
+    grid.render(spriteSheet, shakeX, shakeY);
 
-    // 3. Nemici leggermente staccati sopra i funghi (-0.3f .. -0.5f)
-    enemies.render(spriteSheet, animTimer, shakeX, shakeY, eyeOffset);
+    // 3. Nemici leggermente sollevati sopra i funghi (+0.45f)
+    enemies.render(spriteSheet, animTimer, shakeX + e * 0.45f, shakeY, e * 0.15f);
 
-    // 4. Giocatore sul piano neutro (0.0f) per mira perfetta
+    // 4. Giocatore sullo stesso piano d'azione dei nemici (+0.45f)
     if (state != GameState::GAME_OVER) {
-        player.render(spriteSheet, animTimer, shakeX, shakeY, eyeOffset);
+        player.render(spriteSheet, animTimer, shakeX + e * 0.45f, shakeY, 0.0f);
     }
 
-    // 5. Power-up in rilievo (+0.9f)
+    // 5. Power-up, esplosioni e testi in leggero primo piano
     if (spriteSheet) {
         for (const auto& d : drops) {
             size_t pIdx = (d.type == 0) ? sprites_doublelaser_idx : sprites_shield_idx;
             C2D_Sprite pSpr;
             C2D_SpriteFromSheet(&pSpr, spriteSheet, pIdx);
             C2D_SpriteSetCenter(&pSpr, 0.5f, 0.5f);
-            C2D_SpriteSetPos(&pSpr, d.x + shakeX + eyeOffset * 0.9f, d.y + shakeY);
+            C2D_SpriteSetPos(&pSpr, d.x + shakeX + e * 0.65f, d.y + shakeY);
             drawBrightSprite(&pSpr);
         }
     }
 
-    // 6. Particelle esplosive che escono verso il giocatore (+1.6f)
     for (const auto& p : particles) {
         float alpha = static_cast<float>(p.life) / static_cast<float>(p.maxLife);
         u8 a = static_cast<u8>(alpha * 255.0f);
         u32 col = (p.color & 0x00FFFFFF) | (static_cast<u32>(a) << 24);
-        C2D_DrawRectSolid(p.x - p.size * 0.5f + shakeX + eyeOffset * 1.6f, p.y - p.size * 0.5f + shakeY, 0.7f, p.size, p.size, col);
+        C2D_DrawRectSolid(p.x - p.size * 0.5f + shakeX + e * 0.80f, p.y - p.size * 0.5f + shakeY, 0.7f, p.size, p.size, col);
     }
 
-    // 7. Popup punteggio e banner livello in primo piano (+2.0f)
     for (const auto& fp : popups) {
-        drawText(topTextBuf, fp.text.c_str(), fp.x + shakeX + eyeOffset * 2.0f, fp.y + shakeY, 0.45f, fp.color, true);
+        drawText(topTextBuf, fp.text.c_str(), fp.x + shakeX + e * 0.80f, fp.y + shakeY, 0.45f, fp.color, true);
     }
 
     if (levelBannerTimer > 0 && state == GameState::PLAYING) {
         u32 bannerCol = (level % 5 == 0) ? C2D_Color32(255, 90, 50, 255) : yellow;
-        drawText(topTextBuf, levelBannerText.c_str(), 200.0f + eyeOffset * 2.2f, 102.0f, 0.80f, bannerCol, true);
+        drawText(topTextBuf, levelBannerText.c_str(), 200.0f + e * 0.80f, 102.0f, 0.80f, bannerCol, true);
     }
 
     if (fadeAlpha > 0.0f) {
