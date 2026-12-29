@@ -93,11 +93,13 @@ struct HitEvent {
 class EnemyManager {
 public:
     void spawnLevel(int level);
+    void spawnBonusWave(int level);
     void clearTransientEnemies();
     void update(int level, MushroomGrid& grid, Player& player, SoundManager& sound, bool& playerHit, std::vector<HitEvent>& events);
     void render(C2D_SpriteSheet sheet, int animTimer, float shakeX, float shakeY, float eyeOffset = 0.0f) const;
-    bool isCentipedeCleared() const { return trains.empty(); }
+    bool isCentipedeCleared() const { return !bonusMode && trains.empty(); }
     bool isEnragedActive() const;
+    bool isBonusMode() const { return bonusMode; }
 
 private:
     std::vector<CentipedeTrain> trains;
@@ -106,6 +108,7 @@ private:
     Scorpion scorpion;
     int stepSoundTimer = 0;
     int extraHeadTimer = 240;
+    bool bonusMode = false;
 
     void spawnTrain(float startX, float startY, int dirX, int length, float speed, WaveStyle style);
 };

@@ -136,6 +136,8 @@ void EnemyManager::spawnTrain(float startX, float startY, int dirX, int length, 
 void EnemyManager::spawnLevel(int level) {
     trains.clear();
 
+    bonusMode = false;
+
     float baseSpeed = 1.62f + (level - 1) * 0.13f;
     if (baseSpeed > 3.10f) baseSpeed = 3.10f;
 
@@ -175,6 +177,26 @@ void EnemyManager::spawnLevel(int level) {
     scorpion.active = false;
     scorpion.spawnTimer = (level >= 4) ? (240 + std::rand() % 180) : 9999;
 }
+
+void EnemyManager::spawnBonusWave(int level) {
+    trains.clear();
+    bonusMode = true;
+
+    spider.active = false;
+    spider.spawnTimer = 25;
+    spider.soundTimer = 0;
+    spider.travelDir = 1;
+
+    flea.active = false;
+    flea.spawnTimer = 15;
+
+    scorpion.active = false;
+    scorpion.spawnTimer = 99999;
+
+    stepSoundTimer = 0;
+    extraHeadTimer = 45;
+}
+
 
 void EnemyManager::clearTransientEnemies() {
     spider.active = false;
@@ -229,25 +251,25 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
 
             events.push_back({spider.x, spider.y, pts, C2D_Color32(255, 80, 230, 255), true, EnemyType::SPIDER});
             spider.active = false;
-            spider.spawnTimer = (level > 4) ? 110 : (220 - level * 20);
+            spider.spawnTimer = bonusMode ? 45 : ((level > 4) ? 110 : (220 - level * 20));
             b.active = false;
             continue;
         }
 
-          // Flea (2 hits: on the 1st, it speeds up; on the 2nd, 200 points)
+        // Flea (2 hits in normal mode, 1 hit in bonus stage)
         if (flea.active && std::fabs(b.x - flea.x) < 10.0f && std::fabs(b.y - flea.y) < 10.0f) {
-            b.active = false;
-            flea.hp--;
-            if (flea.hp == 1) {
-                flea.vy *= 1.85f;
-                sound.play(SFX_MUSHROOM);
-                events.push_back({flea.x, flea.y, 10, C2D_Color32(120, 220, 255, 255), false, EnemyType::NONE});
-            } else {
-                events.push_back({flea.x, flea.y, 200, C2D_Color32(90, 210, 255, 255), true, EnemyType::FLEA});
-                flea.active = false;
-                flea.spawnTimer = 110;
-            }
-            continue;
+        b.active = false;
+        flea.hp--;
+        if (!bonusMode && flea.hp == 1) {
+            flea.vy *= 1.85f;
+            sound.play(SFX_MUSHROOM);
+            events.push_back({flea.x, flea.y, 10, C2D_Color32(120, 220, 255, 255), false, EnemyType::NONE});
+        } else {
+            events.push_back({flea.x, flea.y, 200, C2D_Color32(90, 210, 255, 255), true, EnemyType::FLEA});
+            flea.active = false;
+            flea.spawnTimer = bonusMode ? 22 : 110;
+        }
+        continue;
         }
 
         // Scorpion (1 hit -> 1000 points)
@@ -546,7 +568,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         }
     }
 
-    // Extra solitary heads on the sides (when a centipede is climbing back up in the lower area)
+        // Extra solitary heads on the sides
     bool anyClimbing = false;
     int singleHeadsCount = 0;
     for (const auto& tr : trains) {
@@ -554,11 +576,12 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         if (tr.segments.size() == 1) singleHeadsCount++;
     }
 
-        if (anyClimbing && singleHeadsCount < 2) {
+    int maxExtraHeads = bonusMode ? 4 : 2;
+    if ((bonusMode || anyClimbing) && singleHeadsCount < maxExtraHeads) {
         extraHeadTimer--;
         if (extraHeadTimer <= 0) {
             bool fromLeft = (std::rand() % 2 == 0);
-            int spawnRow = PLAYER_MIN_ROW + (std::rand() % 3);
+            int spawnRow = bonusMode ? (1 + (std::rand() % 6)) : (PLAYER_MIN_ROW + (std::rand() % 3));
             float spawnX = fromLeft ? MIN_X : MAX_X;
             float spawnY = rowCenterY(spawnRow);
 
@@ -575,23 +598,23 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
 
             if (!spotOccupied) {
                 int dirX = fromLeft ? 1 : -1;
-                float headSpeed = baseSpeed * (1.12f + (singleHeadsCount * 0.08f));
+                float headSpeed = baseSpeed * (1.12f + (singleHeadsCount * 0.06f));
 
                 WaveStyle waveStyle = WaveStyle::NORMAL;
-                if (level % 5 == 0)     waveStyle = WaveStyle::FRENZY;
-                else if (level >= 6)    waveStyle = WaveStyle::THREE;
-                else if (level >= 3)    waveStyle = WaveStyle::TWIN;
+                if (bonusMode || level % 5 == 0) waveStyle = WaveStyle::FRENZY;
+                else if (level >= 6)             waveStyle = WaveStyle::THREE;
+                else if (level >= 3)             waveStyle = WaveStyle::TWIN;
 
                 spawnTrain(spawnX, spawnY, dirX, 1, headSpeed, waveStyle);
-                trains.back().dirY = -1;
-                trains.back().inPlayerZone = true;
-                extraHeadTimer = std::max(140, 260 - level * 12);
+                trains.back().dirY = bonusMode ? 1 : -1;
+                trains.back().inPlayerZone = !bonusMode;
+                extraHeadTimer = bonusMode ? 55 : std::max(140, 260 - level * 12);
             } else {
-                extraHeadTimer = 30;
+                extraHeadTimer = 25;
             }
         }
     } else {
-        extraHeadTimer = 180;
+        extraHeadTimer = bonusMode ? 45 : 180;
     }
 
     // 3. Spider Update (bounces multiple times in the lower area, just like in the arcade version)
@@ -653,7 +676,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                 spider.vx = -spiderSpeed;
             } else if (spider.x > Config::TOP_WIDTH + 12.0f) {
                 spider.active = false;
-                spider.spawnTimer = (level > 4) ? 100 : (200 - level * 20);
+                spider.spawnTimer = bonusMode ? 45 : ((level > 4) ? 100 : (200 - level * 20));
             }
         } else if (spider.travelDir == -1 && spider.x < 8.0f) {
             if (spider.bouncesLeft > 0) {
@@ -663,7 +686,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                 spider.vx = spiderSpeed;
             } else if (spider.x < -12.0f) {
                 spider.active = false;
-                spider.spawnTimer = (level > 4) ? 100 : (200 - level * 20);
+                spider.spawnTimer = bonusMode ? 45 : ((level > 4) ? 100 : (200 - level * 20));
             }
         }
 
@@ -681,18 +704,18 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         }
     }
 
-     // 4. Flea Update (Flea - from level 2+, if there are fewer than 5 mushrooms in the player's area; never appears alongside the Scorpion)
-    if (level >= 2) {
+    // 4. Flea Update (continuous rain with 1 HP and no mushroom drops during Bonus Stage)
+    if (bonusMode || level >= 2) {
         if (!flea.active) {
             if (!scorpion.active) {
                 if (flea.spawnTimer > 0) flea.spawnTimer--;
-                if (flea.spawnTimer <= 0 && grid.countInPlayerZone() < 5) {
+                if (flea.spawnTimer <= 0 && (bonusMode || grid.countInPlayerZone() < 5)) {
                     int col = std::rand() % Config::GRID_COLS;
                     flea.active = true;
                     flea.x = colCenterX(col);
                     flea.y = -8.0f;
-                    flea.vy = 2.35f + std::min(level * 0.08f, 0.95f);
-                    flea.hp = 2;
+                    flea.vy = (bonusMode ? 2.85f : 2.35f) + std::min(level * 0.08f, 0.95f);
+                    flea.hp = bonusMode ? 1 : 2;
                     flea.lastDropRow = -1;
                     sound.play(SFX_FLEA);
                 }
@@ -700,10 +723,10 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         } else {
             flea.y += flea.vy;
 
-            // Places mushrooms along the empty cells only as long as it is unharmed (hp == 2) and above the last row
-            if (flea.hp == 2 && flea.y >= 16.0f && flea.y < (Config::GRID_ROWS - 1) * Config::TILE_SIZE) {
+            // Places mushrooms along empty cells only in normal mode while unharmed (hp == 2)
+            if (!bonusMode && flea.hp == 2 && flea.y >= 16.0f && flea.y < (Config::GRID_ROWS - 1) * Config::TILE_SIZE) {
                 int curRow = pixelToRow(flea.y);
-                                if (curRow < Config::GRID_ROWS - 1 && curRow != flea.lastDropRow) {
+                if (curRow < Config::GRID_ROWS - 1 && curRow != flea.lastDropRow) {
                     flea.lastDropRow = curRow;
                     float cellX = colCenterX(pixelToCol(flea.x));
                     float cellY = rowCenterY(curRow);
@@ -734,14 +757,14 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
 
             if (!player.isInvulnerable() && std::fabs(flea.x - player.getX()) < 10.0f && std::fabs(flea.y - player.getY()) < 10.0f) {
                 flea.active = false;
-                flea.spawnTimer = 120;
+                flea.spawnTimer = bonusMode ? 25 : 120;
                 playerHit = true;
                 return;
             }
 
             if (flea.y > Config::TOP_HEIGHT + 12.0f) {
                 flea.active = false;
-                flea.spawnTimer = 70;
+                flea.spawnTimer = bonusMode ? 20 : 70;
             }
         }
     }

@@ -6,6 +6,9 @@
 class MushroomGrid {
 public:
     void init(int level);
+    void clearAll();
+    void saveState();
+    void restoreState();
     void spawnAtPixel(float px, float py);
     bool isBlockedAtPixel(float px, float py) const;
     bool isPoisonedAtPixel(float px, float py) const;
@@ -19,4 +22,6 @@ public:
 private:
     int grid[Config::GRID_ROWS][Config::GRID_COLS] = {};
     bool poisoned[Config::GRID_ROWS][Config::GRID_COLS] = {};
+    int savedGrid[Config::GRID_ROWS][Config::GRID_COLS] = {};
+    bool savedPoisoned[Config::GRID_ROWS][Config::GRID_COLS] = {};
 };

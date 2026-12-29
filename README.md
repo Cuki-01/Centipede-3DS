@@ -1,10 +1,11 @@
 # Centipede 3DS
 
-A modern arcade remake of the 1981 classic **Centipede**, built from scratch in C++ for the **Nintendo 3DS** family using `libctru` and `citro2d` — featuring classic arcade action enhanced with stereoscopic 3D depth, power-ups, and a combo multiplier system.
+A modern arcade remake of the 1981 classic **Centipede**, built from scratch in C++ for the **Nintendo 3DS** family using `libctru` and `citro2d` — featuring classic arcade action enhanced with stereoscopic 3D depth, power-ups, combo multipliers, and bonus stages.
 
 ## Features
 
 - **Classic Arcade Gameplay**: Authentic Centipede splitting, Spider, Flea (Wave 2+), Scorpion (Wave 4+) with poisoned mushrooms, Twin/Triple waves, and Frenzy rounds.
+- **20-Second Bonus Stages**: Every 4th wave (`Wave 4, 8, 12...`) triggers a risk-free **Bonus Stage** with a free Double Laser, waves of Fleas, Spiders, and fast Centipede heads, plus end-of-round bonus points before restoring the arena.
 - **Stereoscopic 3D Diorama**: Multi-layered depth separation on the top screen with parallax starfields, grounded mushrooms, elevated enemies, and pop-out laser/explosion effects.
 - **Custom 8x8 Pixel-Art Font**: Crisp, arcade-accurate bitmap typography with zero bilinear blur.
 - **Power-Ups & Combo System**: Collect **Double Laser** and **Blue Shield** drops from destroyed mushrooms and chain enemy hits up to a **4x** score multiplier.

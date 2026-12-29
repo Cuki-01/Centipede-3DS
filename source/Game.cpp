@@ -111,6 +111,10 @@ void Game::spawnPopup(float x, float y, const char* label, u32 color) {
 void Game::startNewGame() {
     powerUpCooldown = 0;
     score = 0;
+    isBonusStage = false;
+    bonusTimer = 0;
+    bonusKills = 0;
+    bonusSummaryTimer = 0;
     newRecordAchieved = false;
     nextExtraLife = 12000;
     lives = 3;
@@ -130,8 +134,26 @@ void Game::startNewGame() {
 
 void Game::startLevel(int lvl) {
     if (lvl > stats.maxLevel) {
-        stats.maxLevel = lvl; // <-- Update maximum wave
+        stats.maxLevel = lvl;
     }
+
+    isBonusStage = (lvl % 4 == 0);
+    bonusKills = 0;
+
+    if (isBonusStage) {
+        grid.saveState();
+        grid.clearAll();
+        bonusTimer = 1200; // 20 seconds at 60 FPS
+        player.reset();
+        player.activateDoubleShot(1200); // Free Double Laser during the entire bonus stage!
+        drops.clear();
+        enemies.spawnBonusWave(lvl);
+        levelBannerText = "BONUS STAGE! 20s";
+        levelBannerTimer = 110;
+        saveHighScore();
+        return;
+    }
+
     if (lvl == 1) {
         grid.init(1);
     } else {
@@ -309,7 +331,7 @@ void Game::update(u32 kDown, u32 kHeld) {
         return;
     }
 
-    // PARTITA ATTIVA
+    // ACTIVE MATCH
     if (kDown & (KEY_START | KEY_X)) {
         state = GameState::PAUSED;
         pauseSelection = 0;
@@ -326,7 +348,7 @@ void Game::update(u32 kDown, u32 kHeld) {
         saveHighScore();
     }
 
-    // Se sei passato a STATS o INFO, mette il gioco in PAUSED così al ritorno su GAME non riparte all'improvviso
+    // If you've switched to STATS or INFO, it puts the game on PAUSE so that when you return to GAME, it doesn't suddenly start up again
     if (menu.getActiveTab() != 0) {
         state = GameState::PAUSED;
         pauseSelection = 0;
@@ -335,9 +357,10 @@ void Game::update(u32 kDown, u32 kHeld) {
         return;
     }
 
-    sound.setMusic(enemies.isEnragedActive() ? BGM_FRENZY : BGM_NORMAL);
+     sound.setMusic((isBonusStage || enemies.isEnragedActive()) ? BGM_FRENZY : BGM_NORMAL);
 
     if (levelBannerTimer > 0) levelBannerTimer--;
+    if (bonusSummaryTimer > 0) bonusSummaryTimer--;
     if (powerUpCooldown > 0) powerUpCooldown--;
 
     if (comboTimer > 0) {
@@ -367,7 +390,7 @@ void Game::update(u32 kDown, u32 kHeld) {
             sound.stopMusic();
             return;
         } else if (tapPos.px >= 140 && tapPos.px <= 205) {
-            // Tocca L:TABS -> apre STATS (e mette in pausa)
+            // Tap L:TABS -> opens STATS (and pauses the game)
             menu.update(KEY_L, false, tapPos, false, resetStats, sound);
             state = GameState::PAUSED;
             pauseSelection = 0;
@@ -375,7 +398,7 @@ void Game::update(u32 kDown, u32 kHeld) {
             sound.stopMusic();
             return;
         } else if (tapPos.px >= 210 && tapPos.px <= 295) {
-            // Tocca SFX:ALL -> cambia modalità audio
+            // Tap SFX:ALL -> change audio mode
             int nextMode = (sound.getAudioMode() + 1) % 3;
             sound.setAudioMode(nextMode);
             stats.audioMode = nextMode;
@@ -411,7 +434,7 @@ void Game::update(u32 kDown, u32 kHeld) {
     for (auto& b : player.getBullets()) {
         if (!b.active) continue;
         bool destroyed = false;
-        float hitY = b.y - 4.0f; // Controlla prima la punta del proiettile
+        float hitY = b.y - 4.0f; // Check the tip of the bullet first
         bool hit = grid.hitAtPixel(b.x, hitY, destroyed);
         if (!hit) {
             hitY = b.y;
@@ -464,6 +487,7 @@ void Game::update(u32 kDown, u32 kHeld) {
 
         for (const auto& ev : events) {
         if (ev.isEnemyKill) {
+            if (isBonusStage) bonusKills++;
             sound.play(SFX_ENEMY_HIT);
             if (combo < 4) combo++;
             comboTimer = 150;
@@ -500,6 +524,20 @@ void Game::update(u32 kDown, u32 kHeld) {
     }
 
     if (playerHit) {
+
+        if (isBonusStage) {
+            // During a Bonus Stage, getting hit only resets the combo and stuns briefly without losing a life
+            sound.play(SFX_MUSHROOM);
+            spawnExplosion(player.getX(), player.getY(), C2D_Color32(255, 160, 40, 255), 14);
+            spawnPopup(player.getX(), player.getY() - 12.0f, "STUNNED!", C2D_Color32(255, 160, 40, 255));
+            shakeTimer = 6;
+            combo = 1;
+            comboTimer = 0;
+            player.reset();
+            player.activateDoubleShot(bonusTimer); // Keep Double Laser active for the remaining bonus time
+            return;
+        }
+
         if (player.consumeShield()) {
             sound.play(SFX_POWERUP);
             spawnExplosion(player.getX(), player.getY(), C2D_Color32(80, 220, 255, 255), 18);
@@ -525,7 +563,29 @@ void Game::update(u32 kDown, u32 kHeld) {
         }
     }
 
-    if (enemies.isCentipedeCleared()) {
+        if (isBonusStage) {
+        if (bonusTimer > 0) {
+            bonusTimer--;
+        } else {
+            // Bonus Stage completed: calculate reward and restore saved mushroom grid
+            int stageReward = bonusKills * 150 + (bonusKills >= 15 ? 1000 : 0);
+            score += stageReward;
+            if (score > highScore) {
+                highScore = score;
+                newRecordAchieved = true;
+            }
+            char sumBuf[64];
+            std::snprintf(sumBuf, sizeof(sumBuf), "BONUS +%d PTS (%d KILLS)!", stageReward, bonusKills);
+            bonusSummaryText = sumBuf;
+            bonusSummaryTimer = 140;
+
+            sound.play(SFX_LEVEL_UP);
+            grid.restoreState();
+            isBonusStage = false;
+            level++;
+            startLevel(level);
+        }
+    } else if (enemies.isCentipedeCleared()) {
         sound.play(SFX_LEVEL_UP);
         level++;
         startLevel(level);
@@ -534,12 +594,12 @@ void Game::update(u32 kDown, u32 kHeld) {
 
 void Game::drawText(C2D_TextBuf buf, const char* str, float x, float y, float scale, u32 color, bool center, bool rightAlign) {
     (void)buf;
-    // Mappa le vecchie scale C2D_Text su multipli pixel-art nitidi (1.0f = 8x8, 1.5f = 12x12, 2.0f = 16x16, 3.0f = 24x24)
+    // Maps the old C2D_Text scales to crisp pixel-art multiples (1.0f = 8x8, 1.5f = 12x12, 2.0f = 16x16, 3.0f = 24x24)
     float arcadeScale = 1.0f;
-    if (scale >= 1.20f)      arcadeScale = 3.0f; // Titolo CENTIPEDE (24px)
-    else if (scale >= 0.70f) arcadeScale = 1.75f; // Banner / Game Over / Score grandi (14px)
-    else if (scale >= 0.55f) arcadeScale = 1.25f; // Titoli schede / nomi nemici (10px)
-    else                     arcadeScale = 1.0f;  // Testi descrittivi 8x8 nitidissimi!
+    if (scale >= 1.20f)      arcadeScale = 3.0f; // Title CENTIPEDE (24px)
+    else if (scale >= 0.70f) arcadeScale = 1.75f; // Banner / Game Over / Large Scores (14px)
+    else if (scale >= 0.55f) arcadeScale = 1.25f; // Card Titles / Enemy Names (10px)
+    else                     arcadeScale = 1.0f;  // Crystal-clear 8x8 descriptive text!
 
     ArcadeFont::drawText(str, x, y, arcadeScale, color, center, rightAlign, 0.50f);
 }
@@ -603,7 +663,7 @@ void Game::renderTop(float eyeOffset) {
         drawText(topTextBuf, "CENTIPEDE", 203.0f, 67.0f, 1.38f, C2D_Color32(10, 75, 25, 255), true);
         drawText(topTextBuf, "CENTIPEDE", 200.0f + e * 0.90f, 64.0f, 1.38f, green, true);
         drawText(topTextBuf, "3DS ARCADE EDITION", 200.0f + e * 0.55f, 106.0f, 0.55f, yellow, true);
-        drawText(topTextBuf, "v1.0", 18.0f, 216.0f, 0.55f, gray, false, false);
+        drawText(topTextBuf, "v1.1", 18.0f, 216.0f, 0.55f, gray, false, false);
         drawText(topTextBuf, "by Cuki", 382.0f, 216.0f, 0.55f, gray, false, true);
 
         if (fadeAlpha > 0.0f) {
@@ -659,9 +719,20 @@ void Game::renderTop(float eyeOffset) {
         drawText(topTextBuf, fp.text.c_str(), fp.x + shakeX + e * 0.80f, fp.y + shakeY, 0.45f, fp.color, true);
     }
 
+    if (isBonusStage && state == GameState::PLAYING) {
+        int secsLeft = (bonusTimer + 59) / 60;
+        char tBuf[32];
+        std::snprintf(tBuf, sizeof(tBuf), "BONUS: %02ds", secsLeft);
+        u32 timerCol = (secsLeft <= 5 && (animTimer / 8) % 2 == 0) ? C2D_Color32(255, 70, 70, 255) : C2D_Color32(70, 235, 255, 255);
+        drawText(topTextBuf, tBuf, 200.0f + e * 0.80f, 8.0f, 0.65f, timerCol, true);
+    }
+
     if (levelBannerTimer > 0 && state == GameState::PLAYING) {
-        u32 bannerCol = (level % 5 == 0) ? C2D_Color32(255, 90, 50, 255) : yellow;
+        u32 bannerCol = isBonusStage ? C2D_Color32(70, 235, 255, 255)
+                      : ((level % 5 == 0) ? C2D_Color32(255, 90, 50, 255) : yellow);
         drawText(topTextBuf, levelBannerText.c_str(), 200.0f + e * 0.80f, 102.0f, 0.80f, bannerCol, true);
+    } else if (bonusSummaryTimer > 0 && state == GameState::PLAYING) {
+        drawText(topTextBuf, bonusSummaryText.c_str(), 200.0f + e * 0.80f, 76.0f, 0.68f, C2D_Color32(80, 255, 140, 255), true);
     }
 
     if (fadeAlpha > 0.0f) {
@@ -728,7 +799,7 @@ void Game::renderBottom() {
         return;
     }
 
-    // --- TAB 0: GAME ---
+        // --- TAB 0: GAME ---
     C2D_DrawRectSolid(12.0f, 34.0f, 0.1f, 144.0f, 44.0f, cardBg);
     drawText(botTextBuf, "SCORE", 20.0f, 38.0f, 0.44f, cyan);
     std::snprintf(buf, sizeof(buf), "%06d", score);
@@ -740,37 +811,55 @@ void Game::renderBottom() {
     drawText(botTextBuf, buf, 172.0f, 53.0f, 0.68f, yellow);
 
     C2D_DrawRectSolid(12.0f, 84.0f, 0.1f, 296.0f, 46.0f, cardBg);
-    std::snprintf(buf, sizeof(buf), "LVL %d", level);
-    drawText(botTextBuf, buf, 20.0f, 89.0f, 0.58f, green);
+    if (isBonusStage) {
+        drawText(botTextBuf, "BONUS", 20.0f, 89.0f, 0.58f, cyan);
+        std::snprintf(buf, sizeof(buf), "KILLS: %d", bonusKills);
+        drawText(botTextBuf, buf, 114.0f, 89.0f, 0.58f, yellow);
+    } else {
+        std::snprintf(buf, sizeof(buf), "LVL %d", level);
+        drawText(botTextBuf, buf, 20.0f, 89.0f, 0.58f, green);
 
-    if (spriteSheet) {
-        C2D_Sprite spr;
-        C2D_SpriteFromSheet(&spr, spriteSheet, sprites_player_idx);
-        C2D_SpriteSetCenter(&spr, 0.5f, 0.5f);
-        C2D_SpriteSetPos(&spr, 102.0f, 97.0f);
-        C2D_SpriteSetDepth(&spr, 0.5f);
-        drawBrightSprite(&spr);
+        if (spriteSheet) {
+            C2D_Sprite spr;
+            C2D_SpriteFromSheet(&spr, spriteSheet, sprites_player_idx);
+            C2D_SpriteSetCenter(&spr, 0.5f, 0.5f);
+            C2D_SpriteSetPos(&spr, 102.0f, 97.0f);
+            C2D_SpriteSetDepth(&spr, 0.5f);
+            drawBrightSprite(&spr);
+        }
+        std::snprintf(buf, sizeof(buf), "x%d", lives);
+        drawText(botTextBuf, buf, 114.0f, 89.0f, 0.58f, white);
     }
-    std::snprintf(buf, sizeof(buf), "x%d", lives);
-    drawText(botTextBuf, buf, 114.0f, 89.0f, 0.58f, white);
 
     if (combo > 1) {
         std::snprintf(buf, sizeof(buf), "COMBO x%d", combo);
         drawText(botTextBuf, buf, 300.0f, 89.0f, 0.54f, orange, false, true);
+    } else if (isBonusStage) {
+        drawText(botTextBuf, "20s RUSH", 300.0f, 89.0f, 0.54f, cyan, false, true);
     } else if (enemies.isEnragedActive()) {
         drawText(botTextBuf, "FRENZY!", 300.0f, 89.0f, 0.54f, red, false, true);
     }
 
-    int prevThreshold = nextExtraLife - 12000;
-    float progress = static_cast<float>(score - prevThreshold) / 12000.0f;
-    if (progress < 0.0f) progress = 0.0f;
-    if (progress > 1.0f) progress = 1.0f;
+    if (isBonusStage) {
+        float timeProg = static_cast<float>(bonusTimer) / 1200.0f;
+        if (timeProg < 0.0f) timeProg = 0.0f;
+        if (timeProg > 1.0f) timeProg = 1.0f;
 
-    drawText(botTextBuf, "1UP", 20.0f, 112.0f, 0.40f, gray);
-    C2D_DrawRectSolid(50.0f, 115.0f, 0.2f, 248.0f, 6.0f, border);
-    C2D_DrawRectSolid(50.0f, 115.0f, 0.3f, 248.0f * progress, 6.0f, cyan);
+        drawText(botTextBuf, "TIME", 20.0f, 112.0f, 0.40f, cyan);
+        C2D_DrawRectSolid(58.0f, 115.0f, 0.2f, 240.0f, 6.0f, border);
+        C2D_DrawRectSolid(58.0f, 115.0f, 0.3f, 240.0f * timeProg, 6.0f, yellow);
+    } else {
+        int prevThreshold = nextExtraLife - 12000;
+        float progress = static_cast<float>(score - prevThreshold) / 12000.0f;
+        if (progress < 0.0f) progress = 0.0f;
+        if (progress > 1.0f) progress = 1.0f;
 
-    // MENU DI PAUSA
+        drawText(botTextBuf, "1UP", 20.0f, 112.0f, 0.40f, gray);
+        C2D_DrawRectSolid(50.0f, 115.0f, 0.2f, 248.0f, 6.0f, border);
+        C2D_DrawRectSolid(50.0f, 115.0f, 0.3f, 248.0f * progress, 6.0f, cyan);
+    }
+
+    // PAUSE MENU
     if (state == GameState::PAUSED) {
         C2D_DrawRectSolid(40.0f, 136.0f, 0.2f, 240.0f, 88.0f, cardBg);
         drawText(botTextBuf, "PAUSED", 160.0f, 141.0f, 0.72f, yellow, true);

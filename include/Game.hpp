@@ -87,6 +87,12 @@ private:
     GameState nextState = GameState::TITLE;
     bool pendingNewGame = false;
 
+    bool isBonusStage = false;
+    int bonusTimer = 0;      // 1200 frames = 20 seconds
+    int bonusKills = 0;
+    int bonusSummaryTimer = 0;
+    std::string bonusSummaryText;
+
     std::vector<Particle> particles;
     std::vector<FloatingPopup> popups;
     std::vector<PowerUpDrop> drops;

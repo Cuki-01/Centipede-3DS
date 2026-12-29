@@ -18,6 +18,33 @@ void MushroomGrid::init(int level) {
     }
 }
 
+void MushroomGrid::clearAll() {
+    for (int r = 0; r < Config::GRID_ROWS; r++) {
+        for (int c = 0; c < Config::GRID_COLS; c++) {
+            grid[r][c] = 0;
+            poisoned[r][c] = false;
+        }
+    }
+}
+
+void MushroomGrid::saveState() {
+    for (int r = 0; r < Config::GRID_ROWS; r++) {
+        for (int c = 0; c < Config::GRID_COLS; c++) {
+            savedGrid[r][c] = grid[r][c];
+            savedPoisoned[r][c] = poisoned[r][c];
+        }
+    }
+}
+
+void MushroomGrid::restoreState() {
+    for (int r = 0; r < Config::GRID_ROWS; r++) {
+        for (int c = 0; c < Config::GRID_COLS; c++) {
+            grid[r][c] = savedGrid[r][c];
+            poisoned[r][c] = savedPoisoned[r][c];
+        }
+    }
+}
+
 void MushroomGrid::spawnAtPixel(float px, float py) {
     int c = static_cast<int>(px / Config::TILE_SIZE);
     int r = static_cast<int>(py / Config::TILE_SIZE);

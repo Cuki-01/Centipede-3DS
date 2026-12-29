@@ -15,9 +15,9 @@ void Menu::reset() {
 void Menu::drawText(C2D_TextBuf buf, const char* str, float x, float y, float scale, u32 color, bool center, bool rightAlign) {
     (void)buf;
     float arcadeScale = 1.0f;
-    if (scale >= 0.80f)      arcadeScale = 1.75f; // < and > arrows on the INFO tab
-    else if (scale >= 0.54f) arcadeScale = 1.25f; // Large Numbers and Enemy Names
-    else                     arcadeScale = 1.0f;  // Crystal-clear 8x8 labels and descriptions
+    if (scale >= 0.80f)      arcadeScale = 1.75f; // < e >
+    else if (scale >= 0.54f) arcadeScale = 1.25f; //Headings and Large Numbers
+    else                     arcadeScale = 1.0f;  // Native 8x8 (maximum readability)
 
     ArcadeFont::drawText(str, x, y, arcadeScale, color, center, rightAlign, 0.50f);
 }
@@ -30,8 +30,6 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
     bool canNavigateTabs = (activeTab != 0) || isPaused;
 
     // 1. L / R shoulder buttons:
-    // - During active gameplay (activeTab == 0 && !isPaused): L opens STATS, R is reserved for shooting
-    // - When paused or in STATS / INFO: L goes back, R goes forward (between tabs or within the INFO card)
     if (!canNavigateTabs) {
         if (kDown & KEY_L) {
             activeTab = 1;
@@ -42,10 +40,10 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
     } else {
         if (activeTab == 2 && infoCardFocused) {
             if (kDown & KEY_L) {
-                infoEnemyIdx = (infoEnemyIdx + 4) % 5;
+                infoEnemyIdx = (infoEnemyIdx + 5) % 6;
                 sound.play(SFX_MUSHROOM);
             } else if (kDown & KEY_R) {
-                infoEnemyIdx = (infoEnemyIdx + 1) % 5;
+                infoEnemyIdx = (infoEnemyIdx + 1) % 6;
                 sound.play(SFX_MUSHROOM);
             }
         } else {
@@ -88,7 +86,7 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
                 resetStatsRequested = true;
                 sound.play(SFX_PLAYER_HIT);
             } else {
-                resetConfirmTimer = 180; // 3 secondi per confermare
+                resetConfirmTimer = 180;
                 sound.play(SFX_MUSHROOM);
             }
         }
@@ -98,10 +96,10 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
     if (canNavigateTabs) {
         if (activeTab == 2 && infoCardFocused) {
             if (kDown & KEY_LEFT) {
-                infoEnemyIdx = (infoEnemyIdx + 4) % 5;
+                infoEnemyIdx = (infoEnemyIdx + 5) % 6;
                 sound.play(SFX_MUSHROOM);
             } else if (kDown & KEY_RIGHT) {
-                infoEnemyIdx = (infoEnemyIdx + 1) % 5;
+                infoEnemyIdx = (infoEnemyIdx + 1) % 6;
                 sound.play(SFX_MUSHROOM);
             } else if (kDown & KEY_UP) {
                 infoCardFocused = false;
@@ -131,11 +129,11 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
         bool tapNext = (tapPos.px >= 252 && tapPos.px <= 308 && tapPos.py >= 90 && tapPos.py <= 155);
         if (tapPrev) {
             infoCardFocused = true;
-            infoEnemyIdx = (infoEnemyIdx + 4) % 5;
+            infoEnemyIdx = (infoEnemyIdx + 5) % 6;
             sound.play(SFX_MUSHROOM);
         } else if (tapNext) {
             infoCardFocused = true;
-            infoEnemyIdx = (infoEnemyIdx + 1) % 5;
+            infoEnemyIdx = (infoEnemyIdx + 1) % 6;
             sound.play(SFX_MUSHROOM);
         }
     }
@@ -222,28 +220,40 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
         }
 
         drawText(buf, "PAUSED - SELECT GAME TAB TO RESUME", 160.0f, 220.0f, 0.38f, gray, true);
-    } else if (activeTab == 2) {
+        } else if (activeTab == 2) {
         // --- TAB 2: ENEMY INFO (Name at the top -> Sprite in the center -> Description at the bottom) ---
-        const char* names[5] = {
-            "CENTIPEDE (100 / 10 PTS)",
-            "SPIDER (300 - 900 PTS)",
+       const char* names[6] = {
+            "CENTIPEDE (100-10 PTS)",
+            "SPIDER (300-900 PTS)",
             "FLEA (200 PTS - 2 HITS)",
             "SCORPION (1000 PTS)",
-            "SPECIAL POWER-UPS"
+            "SPECIAL POWER-UPS",
+            "BONUS STAGE (EVERY 4 WAVES)"
         };
-        const char* desc1[5] = {
-            "WINDS THROUGH MUSHROOMS & SPLITS",
-            "BOUNCES BELOW & EATS MUSHROOMS",
-            "SPAWNS AT LVL 2+ IF LOW MUSHROOMS",
-            "SPAWNS AT LVL 4+ & POISONS MUSHROOMS",
-            "DOUBLE LASER: TWIN RAPID FIRE"
+        /// Maximum of 32 characters per line: no overflow and crisp 1:1 font
+        const char* desc1[6] = {
+            "WINDS THROUGH MUSHROOMS",
+            "BOUNCES IN PLAYER ZONE",
+            "SPAWNS AT LVL 2+ WHEN",
+            "SPAWNS AT LVL 4+ AND",
+            "DOUBLE LASER: TWIN FIRE",
+            "20S RUSH EVERY 4TH WAVE"  
         };
-        const char* desc2[5] = {
-            "TRIPLE POINTS IN FRENZY WAVES!",
-            "CLOSER TO BUG BLASTER = MORE POINTS!",
-            "DROPS MUSHROOMS & SPEEDS UP ON HIT",
-            "PURPLE MUSHROOMS MAKE CENTIPEDE DIVE",
-            "BLUE SHIELD: BLOCKS ONE ENEMY HIT"
+        const char* desc2[6] = {
+            "& SPLITS WHEN SHOT.",
+            "AND EATS MUSHROOMS.",
+            "MUSHROOMS ARE LOW.",
+            "POISONS MUSHROOMS.",
+            "BLUE SHIELD: BLOCKS",
+            "NO LIFE LOSS!",       
+        };
+        const char* desc3[6] = {
+            "3X PTS IN FRENZY WAVES!",
+            "CLOSER = MORE POINTS!",
+            "SPEEDS UP ON FIRST HIT.",
+            "POISONED ONES MAKE CENTIPEDE DIVE!",
+            "BLUE SHIELD: BLOCKS ONE ENEMY HIT",
+            "DOUBLE LASER + BONUS!"   
         };
 
         u32 infoBg = infoCardFocused ? C2D_Color32(30, 38, 60, 255) : cardBg;
@@ -302,6 +312,32 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
                 C2D_SpriteSetPos(&sSpr, 184.0f, 108.0f);
                 C2D_SpriteSetDepth(&sSpr, 0.5f);
                 drawBrightSprite(&sSpr);
+            } else if (infoEnemyIdx == 5) {
+                size_t fIdx = (frame == 0) ? sprites_flea_0_idx : sprites_flea_1_idx;
+                size_t hIdx = (frame == 0) ? sprites_centipede_head_0_frenzy_idx : sprites_centipede_head_1_frenzy_idx;
+                size_t sIdx = (frame == 0) ? sprites_spider_0_idx : sprites_spider_1_idx;
+
+                C2D_Sprite fSpr, hSpr, sSpr;
+                C2D_SpriteFromSheet(&fSpr, sheet, fIdx);
+                C2D_SpriteSetCenter(&fSpr, 0.5f, 0.5f);
+                C2D_SpriteSetScale(&fSpr, 1.7f, 1.7f);
+                C2D_SpriteSetPos(&fSpr, 124.0f, 108.0f);
+                C2D_SpriteSetDepth(&fSpr, 0.5f);
+                drawBrightSprite(&fSpr);
+
+                C2D_SpriteFromSheet(&hSpr, sheet, hIdx);
+                C2D_SpriteSetCenter(&hSpr, 0.5f, 0.5f);
+                C2D_SpriteSetScale(&hSpr, 1.7f, 1.7f);
+                C2D_SpriteSetPos(&hSpr, 160.0f, 108.0f);
+                C2D_SpriteSetDepth(&hSpr, 0.5f);
+                drawBrightSprite(&hSpr);
+
+                C2D_SpriteFromSheet(&sSpr, sheet, sIdx);
+                C2D_SpriteSetCenter(&sSpr, 0.5f, 0.5f);
+                C2D_SpriteSetScale(&sSpr, 1.7f, 1.7f);
+                C2D_SpriteSetPos(&sSpr, 196.0f, 108.0f);
+                C2D_SpriteSetDepth(&sSpr, 0.5f);
+                drawBrightSprite(&sSpr);
             } else {
                 size_t idx = sprites_spider_0_idx;
                 if (infoEnemyIdx == 1) idx = (frame == 0) ? sprites_spider_0_idx : sprites_spider_1_idx;
@@ -318,14 +354,16 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
             }
         }
 
-        // Description below the sprite
-        drawText(buf, desc1[infoEnemyIdx], 160.0f, 148.0f, 0.42f, white, true);
-        drawText(buf, desc2[infoEnemyIdx], 160.0f, 165.0f, 0.40f, cyan, true);
+        // Description on 3 well-spaced lines (clear 1:1 font)
+        drawText(buf, desc1[infoEnemyIdx], 160.0f, 134.0f, 0.42f, white, true);
+        drawText(buf, desc2[infoEnemyIdx], 160.0f, 148.0f, 0.42f, white, true);
+        drawText(buf, desc3[infoEnemyIdx], 160.0f, 164.0f, 0.40f, cyan, true);
 
         const char* hint = infoCardFocused ? "L/R: BROWSE  UP: TABS"
                                            : "DOWN: BROWSE ENEMIES";
-        std::snprintf(bufStr, sizeof(bufStr), "CARD %d/5 - %s", infoEnemyIdx + 1, hint);
-        drawText(buf, bufStr, 160.0f, 189.0f, 0.36f, gray, true);
+        std::snprintf(bufStr, sizeof(bufStr), "CARD %d/6 - %s", infoEnemyIdx + 1, hint);
+        drawText(buf, bufStr, 160.0f, 188.0f, 0.36f, gray, true);
+
 
         drawText(buf, "PAUSED - SELECT GAME TAB TO RESUME", 160.0f, 217.0f, 0.40f, yellow, true);
     }
