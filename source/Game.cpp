@@ -130,7 +130,7 @@ void Game::startNewGame() {
 
 void Game::startLevel(int lvl) {
     if (lvl > stats.maxLevel) {
-        stats.maxLevel = lvl; // <-- Aggiorna ondata massima
+        stats.maxLevel = lvl; // <-- Update maximum wave
     }
     if (lvl == 1) {
         grid.init(1);
@@ -188,7 +188,7 @@ void Game::update(u32 kDown, u32 kHeld) {
         if (popups[i].life <= 0) popups.erase(popups.begin() + i);
     }
 
-    // Dissolvenza (Fade-in / Fade-out)
+    // Fade (Fade-in / Fade-out)
     if (fadeDir == -1) {
         fadeAlpha -= 0.07f;
         if (fadeAlpha <= 0.0f) {
@@ -224,7 +224,7 @@ void Game::update(u32 kDown, u32 kHeld) {
             titleCentipedeX = -20.0f;
         }
 
-        // Tocca la riga audio in basso (y: 212..236) per ciclare ALL -> SFX ONLY -> MUTED
+        // Tap the audio bar at the bottom (y: 212..236) to cycle through ALL -> SFX ONLY -> MUTED
         if (screenTapped && tapPos.px >= 40 && tapPos.px <= 280 && tapPos.py >= 212 && tapPos.py <= 236) {
             int nextMode = (sound.getAudioMode() + 1) % 3;
             sound.setAudioMode(nextMode);
@@ -345,7 +345,7 @@ void Game::update(u32 kDown, u32 kHeld) {
         if (comboTimer == 0) combo = 1;
     }
 
-    // Evita uno spostamento involontario del touch se stai toccando la barra delle schede in alto
+    // Prevent accidental touch input if you're tapping the tab bar at the top
     u32 playerKDown = kDown;
     u32 playerKHeld = kHeld;
     if (kHeld & KEY_TOUCH) {
@@ -357,7 +357,7 @@ void Game::update(u32 kDown, u32 kHeld) {
         }
     }
 
-    // Barra inferiore interattiva nella scheda GAME (y: 212..236)
+    // Interactive bottom bar on the GAME tab (y: 212..236)
     if (menu.getActiveTab() == 0 && screenTapped && tapPos.py >= 212 && tapPos.py <= 236) {
         if (tapPos.px >= 35 && tapPos.px <= 135) {
             // Tocca START:PAUSE -> mette in pausa
@@ -549,7 +549,7 @@ void Game::renderTop(float eyeOffset) {
         C2D_TextBufClear(topTextBuf);
     }
 
-        // Bilanciamento diorama naturale (65%): profondità evidente senza ghosting sui funghi o testi
+    // Natural diorama balance (65%): noticeable depth without ghosting on the mushrooms or text
     float e = eyeOffset * 0.65f;
 
     u32 green  = C2D_Color32(50, 235, 80, 255);
@@ -562,7 +562,7 @@ void Game::renderTop(float eyeOffset) {
     if (state == GameState::TITLE) {
         int frame = (animTimer / 6) % 2;
 
-        // Sfondo stellato profondo dietro a tutto (Z = -0.5f)
+        // Deep starry background behind everything (Z = -0.5f)
         for (int i = 0; i < 32; i++) {
             float sx = static_cast<float>((i * 73 + 19) % topW);
             float sy = static_cast<float>((i * 41 + 11 + (animTimer / 4)) % topH);
@@ -613,7 +613,7 @@ void Game::renderTop(float eyeOffset) {
         return;
     }
 
-    // 1. Sfondo stellato a due profondità dietro l'arena
+    // 1. Starry background with two layers of depth behind the arena
     for (int i = 0; i < 24; i++) {
         float sx = static_cast<float>((i * 73 + 19) % topW);
         float sy = static_cast<float>((i * 41 + 11 + (animTimer / 5)) % topH);
@@ -625,18 +625,18 @@ void Game::renderTop(float eyeOffset) {
         C2D_DrawRectSolid(sx + shakeX - e * 1.2f, sy + shakeY, -0.5f, 1.5f, 1.5f, C2D_Color32(60, 80, 115, 255));
     }
 
-    // 2. Funghi ancorati sul piano neutro (0.0f -> zero ghosting)
+    // 2. Mushrooms anchored to the neutral plane (0.0f -> zero ghosting)
     grid.render(spriteSheet, shakeX, shakeY);
 
-    // 3. Nemici leggermente sollevati sopra i funghi (+0.45f)
+    // 3. Enemies are slightly raised above the mushrooms (+0.45f)
     enemies.render(spriteSheet, animTimer, shakeX + e * 0.45f, shakeY, e * 0.15f);
 
-    // 4. Giocatore sullo stesso piano d'azione dei nemici (+0.45f)
+    // 4. Player on the same action plane as the enemies (+0.45f)
     if (state != GameState::GAME_OVER) {
         player.render(spriteSheet, animTimer, shakeX + e * 0.45f, shakeY, 0.0f);
     }
 
-    // 5. Power-up, esplosioni e testi in leggero primo piano
+    // 5. Power-ups, explosions, and text in the foreground
     if (spriteSheet) {
         for (const auto& d : drops) {
             size_t pIdx = (d.type == 0) ? sprites_doublelaser_idx : sprites_shield_idx;
@@ -716,7 +716,7 @@ void Game::renderBottom() {
         return;
     }
 
-        // Barra delle schede (GAME | STATS | INFO) durante la partita e in pausa
+    // Tab bar (GAME | STATS | INFO) during the game and when paused
     menu.renderTabBar(botTextBuf);
 
     if (menu.getActiveTab() != 0 && (state == GameState::PLAYING || state == GameState::PAUSED)) {
@@ -728,7 +728,7 @@ void Game::renderBottom() {
         return;
     }
 
-    // --- SCHEDA 0: GIOCO ---
+    // --- TAB 0: GAME ---
     C2D_DrawRectSolid(12.0f, 34.0f, 0.1f, 144.0f, 44.0f, cardBg);
     drawText(botTextBuf, "SCORE", 20.0f, 38.0f, 0.44f, cyan);
     std::snprintf(buf, sizeof(buf), "%06d", score);
@@ -808,7 +808,7 @@ void Game::renderBottom() {
         return;
     }
 
-    // Power-up attivi + area Trackball Touch
+    // Active power-ups + Trackball Touch area
     if (player.isDoubleShotActive() || player.isShieldActive()) {
         float iconX = (player.isDoubleShotActive() && player.isShieldActive()) ? 147.0f : 160.0f;
         if (spriteSheet) {

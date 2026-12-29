@@ -4,7 +4,7 @@
 #include <cmath>
 
 namespace {
-    // Ogni carattere è una griglia 8x8 (8 byte, 1 bit per pixel)
+    // Each character is an 8x8 grid (8 bytes, 1 bit per pixel)
     const u8* getGlyph8x8(char c) {
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
 

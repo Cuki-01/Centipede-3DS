@@ -15,9 +15,9 @@ void Menu::reset() {
 void Menu::drawText(C2D_TextBuf buf, const char* str, float x, float y, float scale, u32 color, bool center, bool rightAlign) {
     (void)buf;
     float arcadeScale = 1.0f;
-    if (scale >= 0.80f)      arcadeScale = 1.75f; // Frecce < e > nella scheda INFO
-    else if (scale >= 0.54f) arcadeScale = 1.25f; // Numeri grandi e nomi nemici
-    else                     arcadeScale = 1.0f;  // Etichette e descrizioni 8x8 nitidissime
+    if (scale >= 0.80f)      arcadeScale = 1.75f; // < and > arrows on the INFO tab
+    else if (scale >= 0.54f) arcadeScale = 1.25f; // Large Numbers and Enemy Names
+    else                     arcadeScale = 1.0f;  // Crystal-clear 8x8 labels and descriptions
 
     ArcadeFont::drawText(str, x, y, arcadeScale, color, center, rightAlign, 0.50f);
 }
@@ -29,9 +29,9 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
 
     bool canNavigateTabs = (activeTab != 0) || isPaused;
 
-    // 1. Tasti dorsali L / R:
-    // - Durante il gioco attivo (activeTab == 0 && !isPaused): L apre STATS, R resta libero per sparare
-    // - In Pausa o su STATS / INFO: L va indietro, R va avanti (tra le schede o dentro la card INFO)
+    // 1. L / R shoulder buttons:
+    // - During active gameplay (activeTab == 0 && !isPaused): L opens STATS, R is reserved for shooting
+    // - When paused or in STATS / INFO: L goes back, R goes forward (between tabs or within the INFO card)
     if (!canNavigateTabs) {
         if (kDown & KEY_L) {
             activeTab = 1;
@@ -63,7 +63,7 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
         }
     }
 
-    // 2. Cambio scheda tramite Touch nella barra superiore (y: 4..30)
+    // 2. Switch tabs using the touch controls on the top bar (y: 4..30)
     if (screenTapped && tapPos.py >= 4 && tapPos.py <= 30) {
         int newTab = activeTab;
         if (tapPos.px >= 10 && tapPos.px < 110) newTab = 0;
@@ -78,7 +78,7 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
         }
     }
 
-    // 3. Pulsante RESET STATS nella scheda STATS (y: 194..216, oppure tasto Y)
+    // 3. RESET STATS button on the STATS tab (y: 194..216, or the Y key)
     if (activeTab == 1) {
         bool tapReset = screenTapped && (tapPos.px >= 70 && tapPos.px <= 250 && tapPos.py >= 194 && tapPos.py <= 216);
         if (tapReset || (kDown & KEY_Y)) {
@@ -94,7 +94,7 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
         }
     }
 
-    // 4. Navigazione D-Pad (attiva in Pausa o quando sei su STATS / INFO)
+    // 4. D-Pad Navigation (active during Pause or when you're in STATS / INFO)
     if (canNavigateTabs) {
         if (activeTab == 2 && infoCardFocused) {
             if (kDown & KEY_LEFT) {
@@ -125,7 +125,7 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
         }
     }
 
-    // 5. Frecce touch < e > nella scheda INFO (y: 90..155)
+    // 5. < and > touch arrows on the INFO tab (y: 90..155)
     if (activeTab == 2 && screenTapped) {
         bool tapPrev = (tapPos.px >= 12 && tapPos.px <= 68 && tapPos.py >= 90 && tapPos.py <= 155);
         bool tapNext = (tapPos.px >= 252 && tapPos.px <= 308 && tapPos.py >= 90 && tapPos.py <= 155);
@@ -174,7 +174,7 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
     char bufStr[64];
 
     if (activeTab == 1) {
-        // --- SCHEDA 1: STATISTICHE ---
+        // --- TAB 1: STATISTICS ---
         C2D_DrawRectSolid(12.0f, 34.0f, 0.1f, 144.0f, 42.0f, cardBg);
         drawText(buf, "GAMES PLAYED", 84.0f, 39.0f, 0.40f, cyan, true);
         std::snprintf(bufStr, sizeof(bufStr), "%d", stats.gamesPlayed);
@@ -208,7 +208,7 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
         std::snprintf(bufStr, sizeof(bufStr), "POWER-UPS: %d", stats.powerUpsCollected);
         drawText(buf, bufStr, 236.0f, 166.0f, 0.42f, cyan, true);
 
-        // Pulsante RESET STATS con conferma a 2 passaggi
+         // RESET STATS button with a 2-step confirmation
         u32 btnBg  = (resetConfirmTimer > 0) ? C2D_Color32(140, 30, 30, 255) : C2D_Color32(45, 25, 32, 255);
         u32 btnTxt = (resetConfirmTimer > 0) ? yellow : C2D_Color32(255, 85, 85, 255);
         C2D_DrawRectSolid(70.0f, 194.0f, 0.1f, 180.0f, 20.0f, btnBg);
@@ -223,7 +223,7 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
 
         drawText(buf, "PAUSED - SELECT GAME TAB TO RESUME", 160.0f, 220.0f, 0.38f, gray, true);
     } else if (activeTab == 2) {
-        // --- SCHEDA 2: INFO NEMICI (Nome sopra -> Sprite al centro -> Descrizione sotto) ---
+        // --- TAB 2: ENEMY INFO (Name at the top -> Sprite in the center -> Description at the bottom) ---
         const char* names[5] = {
             "CENTIPEDE (100 / 10 PTS)",
             "SPIDER (300 - 900 PTS)",
@@ -249,7 +249,7 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
         u32 infoBg = infoCardFocused ? C2D_Color32(30, 38, 60, 255) : cardBg;
         C2D_DrawRectSolid(12.0f, 34.0f, 0.1f, 296.0f, 174.0f, infoBg);
 
-        // Bordo verde sulla card quando il focus del D-Pad è dentro INFO
+        // Green border on the card when the D-Pad focus is on INFO
         if (infoCardFocused) {
             C2D_DrawRectSolid(12.0f, 34.0f, 0.2f, 296.0f, 2.0f, green);
             C2D_DrawRectSolid(12.0f, 206.0f, 0.2f, 296.0f, 2.0f, green);
@@ -257,15 +257,15 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
             C2D_DrawRectSolid(306.0f, 34.0f, 0.2f, 2.0f, 174.0f, green);
         }
 
-        // Nome sopra
+        // Name above
         drawText(buf, names[infoEnemyIdx], 160.0f, 43.0f, 0.54f, yellow, true);
 
-        // Frecce laterali < e > (gialle quando hai il focus dentro la card, verdi altrimenti)
+        // Side arrows < and > (yellow when the card has focus, green otherwise)
         u32 arrowCol = infoCardFocused ? yellow : green;
         drawText(buf, "<", 32.0f, 100.0f, 0.85f, arrowCol, true);
         drawText(buf, ">", 288.0f, 100.0f, 0.85f, arrowCol, true);
 
-        // Sprite animato al centro
+        // Animated sprite in the center
         if (sheet) {
             int frame = (animTimer / 8) % 2;
             if (infoEnemyIdx == 0) {
@@ -318,7 +318,7 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
             }
         }
 
-        // Descrizione sotto lo sprite
+        // Description below the sprite
         drawText(buf, desc1[infoEnemyIdx], 160.0f, 148.0f, 0.42f, white, true);
         drawText(buf, desc2[infoEnemyIdx], 160.0f, 165.0f, 0.40f, cyan, true);
 

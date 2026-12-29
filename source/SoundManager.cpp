@@ -4,7 +4,7 @@
 #include <cstring>
 
 namespace {
-    // Limitatore dolce per massimizzare il volume sugli speaker del 3DS senza clipping
+    // Soft limiter to maximize the volume on the 3DS speakers without clipping
     inline s16 toBoostedPCM16(float sample, float gain = 1.65f) {
         float x = sample * gain;
         if (x > 1.0f) x = 1.0f;
@@ -21,7 +21,7 @@ void SoundManager::init() {
 
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
 
-    // Canali 0..4: Effetti sonori ad alto volume per gli speaker del 3DS
+    // Channels 0–4: Loud sound effects for the 3DS speakers
     for (int ch = 0; ch < SFX_CHANNELS; ch++) {
         ndspChnReset(ch);
         ndspChnSetInterp(ch, NDSP_INTERP_LINEAR);
@@ -37,7 +37,7 @@ void SoundManager::init() {
         channelBufs[ch].status = NDSP_WBUF_FREE;
     }
 
-    // Canale 5: Musica di sottofondo ben udibile anche a metà volume dello slider
+    // Channel 5: Background music is clearly audible even when the slider is set to half volume
     ndspChnReset(BGM_CHANNEL);
     ndspChnSetInterp(BGM_CHANNEL, NDSP_INTERP_LINEAR);
     ndspChnSetRate(BGM_CHANNEL, 22050.0f);
@@ -137,7 +137,7 @@ void SoundManager::generateSamples(SoundEffect sfx, int sampleRate, float durati
             sample = std::sin(phase * 6.28318f) * amp;
         }
         else if (sfx == SFX_STEP) {
-            float freq = 110.0f - 40.0f * t; // Leggermente più presente sugli speaker piccoli del 3DS
+            float freq = 110.0f - 40.0f * t; // Slightly more noticeable on the 3DS's small speakers
             phase += freq / sampleRate;
             float bass = 4.0f * std::fabs(std::fmod(phase, 1.0f) - 0.5f) - 1.0f;
             sample = bass * 0.60f * env;

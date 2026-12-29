@@ -35,7 +35,7 @@ void Player::update(u32 kDown, u32 kHeld, const MushroomGrid& grid, bool& missed
     float nextX = x;
     float nextY = y;
 
-    // 1. Movimento Circle Pad + D-Pad
+    // 1. Circle Pad + D-Pad Movement
     if ((kHeld & KEY_LEFT) || pos.dx < -30)  nextX -= Config::PLAYER_SPEED;
     if ((kHeld & KEY_RIGHT) || pos.dx > 30)  nextX += Config::PLAYER_SPEED;
     if ((kHeld & KEY_UP) || pos.dy > 30)     nextY -= Config::PLAYER_SPEED;
@@ -82,7 +82,7 @@ void Player::update(u32 kDown, u32 kHeld, const MushroomGrid& grid, bool& missed
         }
     }
 
-    // 4. Sparo con Autofire (premendo o tenendo premuto A / B / R)
+    // 4. Fire with Autofire (by pressing or holding A / B / R)
     bool firePressed = (kDown & (KEY_A | KEY_B | KEY_R)) != 0;
     bool fireHeld    = (kHeld & (KEY_A | KEY_B | KEY_R)) != 0;
     bool canFire     = firePressed || (fireHeld && fireCooldown == 0);
@@ -101,7 +101,7 @@ void Player::update(u32 kDown, u32 kHeld, const MushroomGrid& grid, bool& missed
         sound.play(SFX_SHOOT);
     }
 
-    // 5. Avanzamento proiettili
+    // 5. Bullet Progression
     for (int i = static_cast<int>(bullets.size()) - 1; i >= 0; i--) {
         bullets[i].y -= Config::BULLET_SPEED;
         if (bullets[i].y < 0.0f) {
@@ -114,8 +114,8 @@ void Player::update(u32 kDown, u32 kHeld, const MushroomGrid& grid, bool& missed
 void Player::render(C2D_SpriteSheet sheet, int animTimer, float shakeX, float shakeY, float eyeOffset) const {
     if (!sheet) return;
 
-        float bullet3D = shakeX + eyeOffset * 1.2f; // I proiettili escono leggermente in rilievo
-        float player3D = shakeX;                    // Giocatore sul piano neutro dello schermo (nitido)
+        float bullet3D = shakeX + eyeOffset * 1.2f; // The bullets protrude slightly
+        float player3D = shakeX;                    // Player on the neutral plane of the screen (in focus)
 
     for (const auto& b : bullets) {
         if (!b.active) continue;

@@ -17,7 +17,7 @@ namespace Config {
     constexpr float BULLET_SPEED  = 9.5f;
 }
 
-// Helper globale per schiarire gli sprite sugli schermi LCD del 3DS (specialmente in 3D)
+// Global helper for lightening sprites on 3DS LCD screens (especially in 3D)
 inline void drawBrightSprite(C2D_Sprite* spr, float boost = 0.0f) {
     if (boost <= 0.0f) {
         C2D_DrawSprite(spr);

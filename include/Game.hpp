@@ -81,7 +81,7 @@ private:
     float shakeY = 0.0f;
     float titleCentipedeX = -20.0f;
 
-    // Transizioni Fade-in / Fade-out
+    // Fade-in / Fade-out Transitions
     float fadeAlpha = 1.0f;
     int fadeDir = -1;
     GameState nextState = GameState::TITLE;

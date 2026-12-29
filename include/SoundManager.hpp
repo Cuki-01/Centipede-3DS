@@ -33,8 +33,8 @@ public:
     void cleanup();
 
 private:
-    static constexpr int SFX_CHANNELS = 5; // Canali 0..4 per gli effetti
-    static constexpr int BGM_CHANNEL  = 5; // Canale 5 riservato alla musica in loop
+    static constexpr int SFX_CHANNELS = 5; // Channels 0–4 for effects
+    static constexpr int BGM_CHANNEL  = 5; // Channel 5 is dedicated to music on loop
 
     bool initialized = false;
     int audioMode = 0;

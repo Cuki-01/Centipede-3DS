@@ -8,10 +8,10 @@
 
 namespace {
     constexpr float HALF_TILE = Config::TILE_SIZE * 0.5f; // 8.0f
-    constexpr float MIN_X = 8.0f;                       // Centro colonna 0
-    constexpr float MAX_X = Config::TOP_WIDTH - 8.0f;   // 392.0f (Centro colonna 24)
-    constexpr float MIN_Y = 8.0f;                       // Centro riga 0
-    constexpr float MAX_Y = 232.0f;                     // Centro riga 14 (14 * 16 + 8)
+    constexpr float MIN_X = 8.0f;                       // Center of column 0
+    constexpr float MAX_X = Config::TOP_WIDTH - 8.0f;   // 392.0f (Center of column 24)
+    constexpr float MIN_Y = 8.0f;                       // Center line 0
+    constexpr float MAX_Y = 232.0f;                     // Center line 14 (14 * 16 + 8)
 
     inline int pixelToCol(float x) {
         int c = static_cast<int>(x / Config::TILE_SIZE);
@@ -40,36 +40,7 @@ namespace {
         return grid.isBlockedAtPixel(colCenterX(col), rowCenterY(row));
     }
 
-    constexpr int PLAYER_MIN_ROW = static_cast<int>(Config::PLAYER_MIN_Y / Config::TILE_SIZE) - 1; // Riga 10 (160 px)
-
-    /** Trova lungo la riga corrente (curRow) la direzione orizzontale (-1 o +1)
-    // che porta più velocemente a una colonna dove è possibile salire o scendere di 1 riga.
-    int findHorizontalExitDir(const MushroomGrid& grid, int curCol, int curRow, int preferDirY, int minAllowedRow) {
-        int bestDir = 0;
-        int bestDist = 999;
-
-        for (int dir : {-1, 1}) {
-            for (int step = 1; step < Config::GRID_COLS; step++) {
-                int c = curCol + dir * step;
-                if (c < 0 || c >= Config::GRID_COLS) break;
-                if (isGridCellBlocked(grid, c, curRow)) break; // Muro di funghi in questa direzione
-
-                int r1 = curRow + preferDirY;
-                int r2 = curRow - preferDirY;
-                bool canGoPrefer = (r1 >= minAllowedRow && r1 < Config::GRID_ROWS && !isGridCellBlocked(grid, c, r1));
-                bool canGoOpp    = (r2 >= minAllowedRow && r2 < Config::GRID_ROWS && !isGridCellBlocked(grid, c, r2));
-
-                if (canGoPrefer || canGoOpp) {
-                    if (step < bestDist) {
-                        bestDist = step;
-                        bestDir = dir;
-                    }
-                    break;
-                }
-            }
-        }
-        return bestDir;
-    }*/
+    constexpr int PLAYER_MIN_ROW = static_cast<int>(Config::PLAYER_MIN_Y / Config::TILE_SIZE) - 1;
 
         void startSmartTurn(CentipedeTrain& tr, CentipedeSegment& head, const MushroomGrid& grid, float speed, bool snapToCenter = true) {
         int curCol = pixelToCol(head.x);
@@ -104,8 +75,8 @@ namespace {
             head.y = snapY;
         }
 
-        // Regola arcade originale: quando tocca un muro o un fungo, cambia SEMPRE riga (nextRow)
-        // e inverte direzione orizzontale, anche se nella cella sotto/sopra c'è un fungo.
+         // Original arcade rule: When it touches a wall or a mushroom, it ALWAYS moves to the next row (nextRow)
+        // and reverses its horizontal direction, even if there is a mushroom in the cell above or below it.
         if (nextRow >= minAllowedRow && nextRow < Config::GRID_ROWS) {
             tr.turning = true;
             tr.targetY = rowCenterY(nextRow);
@@ -234,7 +205,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
 
     float segmentSpacing = 10.5f;
 
-    // Suono passi ritmico del millepiedi
+    // The rhythmic sound of a centipede's footsteps
     if (!trains.empty()) {
         if (stepSoundTimer > 0) {
             stepSoundTimer--;
@@ -247,7 +218,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         }
     }
 
-    // 1. Collisione Proiettili -> Ragno / Pulce / Scorpione / Millepiedi
+    // 1. Projectile Collision -> Spider / Flea / Scorpion / Centipede
     for (auto& b : player.getBullets()) {
         if (!b.active) continue;
 
@@ -263,7 +234,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
             continue;
         }
 
-        // Pulce (2 colpi: al 1° accelera, al 2° 200 pt)
+          // Flea (2 hits: on the 1st, it speeds up; on the 2nd, 200 points)
         if (flea.active && std::fabs(b.x - flea.x) < 10.0f && std::fabs(b.y - flea.y) < 10.0f) {
             b.active = false;
             flea.hp--;
@@ -279,7 +250,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
             continue;
         }
 
-        // Scorpione (1 colpo -> 1000 pt)
+        // Scorpion (1 hit -> 1000 points)
         if (scorpion.active && std::fabs(b.x - scorpion.x) < 12.0f && std::fabs(b.y - scorpion.y) < 10.0f) {
             b.active = false;
             events.push_back({scorpion.x, scorpion.y, 1000, C2D_Color32(255, 90, 240, 255), true, EnemyType::SCORPION});
@@ -288,7 +259,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
             continue;
         }
 
-        // Millepiedi
+        // Centipede
         bool hitSomething = false;
 
         for (size_t tIdx = 0; tIdx < trains.size() && !hitSomething; tIdx++) {
@@ -305,7 +276,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                     u32 col = isFrenzy ? C2D_Color32(255, 90, 40, 255)
                                        : (seg.isHead ? C2D_Color32(255, 220, 40, 255) : C2D_Color32(60, 240, 90, 255));
 
-                    // Conta 1 centopiedi eliminato solo quando questo treno/troncone viene distrutto del tutto
+                    // Counts one centipede as eliminated only when this centipede train is completely destroyed
                     bool trainDestroyed = (tr.segments.size() == 1);
                     events.push_back({seg.x, seg.y, pts, col, true, trainDestroyed ? EnemyType::CENTIPEDE : EnemyType::NONE});
 
@@ -417,7 +388,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         }
     }
 
-        // 2. Aggiornamento di ogni treno indipendente
+    // 2. Updating each independent segment of a centipede
     for (size_t tIdx = 0; tIdx < trains.size(); tIdx++) {
         CentipedeTrain& tr = trains[tIdx];
         if (tr.segments.empty()) continue;
@@ -434,7 +405,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
 
         if (tr.aiTimer > 0) tr.aiTimer--;
 
-                // Picchiata verticale a zig-zag stretto fino in fondo (identica all'arcade originale)
+        // Tight zigzag vertical dive all the way to the bottom (identical to the original arcade version)
         if (tr.poisonDiving) {
             int col = pixelToCol(head.x);
             float leftX  = colCenterX(std::max(0, col - 1));
@@ -575,7 +546,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         }
     }
 
-    // Teste solitarie extra dai lati (quando un millepiedi sta risalendo nella zona bassa)
+    // Extra solitary heads on the sides (when a centipede is climbing back up in the lower area)
     bool anyClimbing = false;
     int singleHeadsCount = 0;
     for (const auto& tr : trains) {
@@ -623,7 +594,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         extraHeadTimer = 180;
     }
 
-    // 3. Aggiornamento Ragno (rimbalza più volte nell'area bassa come nell'arcade)
+    // 3. Spider Update (bounces multiple times in the lower area, just like in the arcade version)
     float spiderSpeed = 1.55f + (level - 1) * 0.14f;
     if (spiderSpeed > 2.75f) spiderSpeed = 2.75f;
 
@@ -639,7 +610,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
             spider.vy = (std::rand() % 2 == 0) ? (spiderSpeed * 1.15f) : -(spiderSpeed * 1.15f);
             spider.moveTimer = 18 + (std::rand() % 18);
             spider.soundTimer = 0;
-            spider.bouncesLeft = 2 + (std::rand() % 3); // Rimbalza 2..4 volte prima di uscire
+            spider.bouncesLeft = 2 + (std::rand() % 3); // Bounces 2–4 times before going out
         }
     } else {
         if (spider.soundTimer > 0) {
@@ -673,7 +644,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
             spider.vy = -(spiderSpeed * 1.15f);
         }
 
-        // Rimbalzo sui bordi laterali finché ha bouncesLeft > 0, poi esce di scena
+        // Bounces off the side edges as long as bouncesLeft > 0, then exits the scene
         if (spider.travelDir == 1 && spider.x > Config::TOP_WIDTH - 8.0f) {
             if (spider.bouncesLeft > 0) {
                 spider.bouncesLeft--;
@@ -710,7 +681,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         }
     }
 
-    // 4. Aggiornamento Pulce (Flea - dal livello 2+, se funghi nella zona giocatore < 5, mai insieme allo Scorpione)
+     // 4. Flea Update (Flea - from level 2+, if there are fewer than 5 mushrooms in the player's area; never appears alongside the Scorpion)
     if (level >= 2) {
         if (!flea.active) {
             if (!scorpion.active) {
@@ -729,7 +700,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         } else {
             flea.y += flea.vy;
 
-            // Depone funghi lungo le celle vuote solo finché è illesa (hp == 2) e sopra l'ultima riga
+            // Places mushrooms along the empty cells only as long as it is unharmed (hp == 2) and above the last row
             if (flea.hp == 2 && flea.y >= 16.0f && flea.y < (Config::GRID_ROWS - 1) * Config::TILE_SIZE) {
                 int curRow = pixelToRow(flea.y);
                                 if (curRow < Config::GRID_ROWS - 1 && curRow != flea.lastDropRow) {
@@ -741,7 +712,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                         bool nearPlayer = (std::fabs(cellX - player.getX()) < 16.0f &&
                                            std::fabs(cellY - player.getY()) < 16.0f);
 
-                        // Evita di far nascere il fungo sopra un segmento del millepiedi o subito davanti alla sua testa
+                        // Prevent the mushroom from spawning on top of a segment of the centipede or directly in front of its head
                         bool onCentipede = false;
                         for (const auto& tr : trains) {
                             for (const auto& seg : tr.segments) {
@@ -775,7 +746,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         }
     }
 
-    // 5. Aggiornamento Scorpione (Scorpion - dal livello 4+, mai insieme alla Pulce, attraversa e avvelena i funghi)
+    // 5. Scorpion Upgrade (Scorpion - level 4+, never used with Flea; it moves through and poisons mushrooms)
     if (level >= 4) {
         if (!scorpion.active) {
             if (!flea.active) {
@@ -862,7 +833,7 @@ void EnemyManager::render(C2D_SpriteSheet sheet, int animTimer, float shakeX, fl
                 }
             }
 
-            // Testa leggermente più sollevata rispetto al corpo per un effetto rilievo tridimensionale
+            // The head is raised slightly higher than the body to create a three-dimensional effect
             float depth = seg.isHead ? -0.25f : -0.45f;
             C2D_Sprite spr;
             C2D_SpriteFromSheet(&spr, sheet, idx);

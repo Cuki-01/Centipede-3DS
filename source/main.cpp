@@ -17,7 +17,7 @@ namespace {
 
 int main(int argc, char* argv[]) {
     gfxInitDefault();
-    gfxSet3D(true); // Abilita l'uscita 3D stereoscopica sullo schermo superiore
+    gfxSet3D(true); // Enable stereoscopic 3D output on the top screen
     romfsInit();
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
     C2D_Init(16384);
@@ -43,23 +43,23 @@ int main(int argc, char* argv[]) {
 
         game.update(kDown, kHeld);
 
-        float slider = osGet3DSliderState(); // 0.0f (3D spento) -> 1.0f (3D massimo)
+        float slider = osGet3DSliderState(); // 0.0f (3D off) -> 1.0f (3D max)
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 
-        // Occhio sinistro (se slider == 0, eyeOffset = 0 e disegna in 2D classico)
+        // Left eye (if slider == 0, eyeOffset = 0, and rendering in classic 2D)
         C2D_TargetClear(topLeft, C2D_Color32(0, 0, 0, 255));
         C2D_SceneBegin(topLeft);
         game.renderTop(-slider);
 
-        // Occhio destro (renderizzato solo quando lo slider 3D è attivo per risparmiare GPU)
+        // Right eye (rendered only when the 3D slider is active to conserve GPU resources)
         if (slider > 0.0f) {
             C2D_TargetClear(topRight, C2D_Color32(0, 0, 0, 255));
             C2D_SceneBegin(topRight);
             game.renderTop(slider);
         }
 
-        // Schermo inferiore (sempre 2D)
+        // Bottom screen (still 2D)
         C2D_TargetClear(bottom, C2D_Color32(15, 15, 25, 255));
         C2D_SceneBegin(bottom);
         game.renderBottom();
