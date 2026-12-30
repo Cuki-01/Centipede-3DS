@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <cstdio>
+#include <cstring>
 #include <cmath>
 #include "ArcadeFont.hpp"
 
@@ -19,6 +20,7 @@ void Game::init() {
     botTextBuf = C2D_TextBufNew(1024);
 
     sound.init();
+    leaderboard.init();
 
     loadHighScore();
     state = GameState::TITLE;
@@ -54,7 +56,14 @@ void Game::loadHighScore() {
         if (std::fread(&firstWord, sizeof(u32), 1, f) == 1) {
             std::rewind(f);
             if (firstWord == 0x43454E54) {
-                std::fread(&stats, sizeof(SaveData), 1, f);
+                // Legge in sicurezza anche salvataggi creati con versioni precedenti (v2)
+                std::fread(&stats, 1, sizeof(SaveData), f);
+                stats.version = 3;
+                stats.playerName[10] = '\0';
+                stats.consoleId[24] = '\0';
+                if (stats.playerName[0] == '\0') {
+                    std::strcpy(stats.playerName, "PLAYER");
+                }
             } else {
                 int oldHigh = 0;
                 std::fread(&oldHigh, sizeof(int), 1, f);
@@ -63,6 +72,14 @@ void Game::loadHighScore() {
         }
         std::fclose(f);
     }
+
+    if (stats.consoleId[0] == '\0') {
+        std::snprintf(stats.consoleId, sizeof(stats.consoleId), "3DS-%08X%08X",
+                      static_cast<unsigned>(std::rand()),
+                      static_cast<unsigned>(osGetTime() & 0xFFFFFFFF));
+        saveHighScore();
+    }
+
     highScore = stats.highScore;
     sound.setAudioMode(stats.audioMode);
 }
@@ -78,6 +95,35 @@ void Game::saveHighScore() {
     if (f) {
         std::fwrite(&stats, sizeof(SaveData), 1, f);
         std::fclose(f);
+    }
+}
+
+void Game::handleMenuActions(const MenuActions& actions) {
+    if (actions.resetStats) {
+        char savedName[11];
+        char savedId[25];
+        std::memcpy(savedName, stats.playerName, sizeof(savedName));
+        std::memcpy(savedId, stats.consoleId, sizeof(savedId));
+        stats = SaveData{};
+        stats.highScore = highScore;
+        std::memcpy(stats.playerName, savedName, sizeof(savedName));
+        std::memcpy(stats.consoleId, savedId, sizeof(savedId));
+        saveHighScore();
+    }
+    if (actions.editName) {
+        if (leaderboard.promptPlayerName(stats.playerName, stats.playerName)) {
+            saveHighScore();
+        }
+    }
+    if (actions.refreshRank) {
+        leaderboard.fetchTop10();
+    }
+    if (actions.submitRank && stats.highScore > 0) {
+        if (std::strcmp(stats.playerName, "PLAYER") == 0) {
+            leaderboard.promptPlayerName(stats.playerName, stats.playerName);
+            saveHighScore();
+        }
+        leaderboard.submitScore(stats.consoleId, stats.playerName, stats.highScore, stats.maxLevel);
     }
 }
 
@@ -239,7 +285,7 @@ void Game::update(u32 kDown, u32 kHeld) {
         hidTouchRead(&tapPos);
     }
 
-        if (state == GameState::TITLE) {
+    if (state == GameState::TITLE) {
         sound.stopMusic();
         titleCentipedeX += 2.2f;
         if (titleCentipedeX > Config::TOP_WIDTH + 150.0f) {
@@ -263,20 +309,14 @@ void Game::update(u32 kDown, u32 kHeld) {
         return;
     }
 
-        if (state == GameState::PAUSED) {        
+    if (state == GameState::PAUSED) {
         sound.stopMusic();
-        
-        bool resetStats = false;
-        menu.update(kDown, screenTapped, tapPos, true, resetStats, sound);
-        if (resetStats) {
-            stats = SaveData{};
-            stats.highScore = highScore;
-            saveHighScore();
-        }
 
+        MenuActions actions;
+        menu.update(kDown, screenTapped, tapPos, true, actions, sound);
+        handleMenuActions(actions);
 
-
-        if (kDown & (KEY_START | KEY_X)) {
+        if ((kDown & KEY_START) || ((kDown & KEY_X) && menu.getActiveTab() != 3)) {
             menu.reset();
             state = GameState::PLAYING;
             waitReleaseFire = true;
@@ -294,7 +334,7 @@ void Game::update(u32 kDown, u32 kHeld) {
                     pauseSelection = 0;
                     state = GameState::PLAYING;
                     waitReleaseFire = true;
-                    sound.setMusic(enemies.isEnragedActive() ? BGM_FRENZY : BGM_NORMAL);
+                                        sound.setMusic(enemies.isEnragedActive() ? BGM_FRENZY : BGM_NORMAL);
                     return;
                 } else if (tapPos.py >= 191 && tapPos.py <= 216) {
                     pauseSelection = 1;
@@ -340,15 +380,11 @@ void Game::update(u32 kDown, u32 kHeld) {
         return;
     }
 
-    bool resetStats = false;
-    menu.update(kDown, screenTapped, tapPos, false, resetStats, sound);
-    if (resetStats) {
-        stats = SaveData{};
-        stats.highScore = highScore;
-        saveHighScore();
-    }
+    MenuActions actions;
+    menu.update(kDown, screenTapped, tapPos, false, actions, sound);
+    handleMenuActions(actions);
 
-    // If you've switched to STATS or INFO, it puts the game on PAUSE so that when you return to GAME, it doesn't suddenly start up again
+    // If you've switched to STATS, INFO, or RANK, put the game on PAUSE
     if (menu.getActiveTab() != 0) {
         state = GameState::PAUSED;
         pauseSelection = 0;
@@ -357,7 +393,7 @@ void Game::update(u32 kDown, u32 kHeld) {
         return;
     }
 
-     sound.setMusic((isBonusStage || enemies.isEnragedActive()) ? BGM_FRENZY : BGM_NORMAL);
+    sound.setMusic((isBonusStage || enemies.isEnragedActive()) ? BGM_FRENZY : BGM_NORMAL);
 
     if (levelBannerTimer > 0) levelBannerTimer--;
     if (bonusSummaryTimer > 0) bonusSummaryTimer--;
@@ -383,22 +419,20 @@ void Game::update(u32 kDown, u32 kHeld) {
     // Interactive bottom bar on the GAME tab (y: 212..236)
     if (menu.getActiveTab() == 0 && screenTapped && tapPos.py >= 212 && tapPos.py <= 236) {
         if (tapPos.px >= 35 && tapPos.px <= 135) {
-            // Tocca START:PAUSE -> mette in pausa
             state = GameState::PAUSED;
             pauseSelection = 0;
             saveHighScore();
             sound.stopMusic();
             return;
         } else if (tapPos.px >= 140 && tapPos.px <= 205) {
-            // Tap L:TABS -> opens STATS (and pauses the game)
-            menu.update(KEY_L, false, tapPos, false, resetStats, sound);
+            MenuActions dummyActions;
+            menu.update(KEY_L, false, tapPos, false, dummyActions, sound);
             state = GameState::PAUSED;
             pauseSelection = 0;
             saveHighScore();
             sound.stopMusic();
             return;
         } else if (tapPos.px >= 210 && tapPos.px <= 295) {
-            // Tap SFX:ALL -> change audio mode
             int nextMode = (sound.getAudioMode() + 1) % 3;
             sound.setAudioMode(nextMode);
             stats.audioMode = nextMode;
@@ -434,7 +468,7 @@ void Game::update(u32 kDown, u32 kHeld) {
     for (auto& b : player.getBullets()) {
         if (!b.active) continue;
         bool destroyed = false;
-        float hitY = b.y - 4.0f; // Check the tip of the bullet first
+        float hitY = b.y - 4.0f;
         bool hit = grid.hitAtPixel(b.x, hitY, destroyed);
         if (!hit) {
             hitY = b.y;
@@ -459,7 +493,6 @@ void Game::update(u32 kDown, u32 kHeld) {
         }
     }
 
-
     for (int i = static_cast<int>(drops.size()) - 1; i >= 0; i--) {
         drops[i].y += 1.35f;
         if (std::fabs(drops[i].x - player.getX()) < 13.0f && std::fabs(drops[i].y - player.getY()) < 13.0f) {
@@ -481,11 +514,11 @@ void Game::update(u32 kDown, u32 kHeld) {
         }
     }
 
-        bool playerHit = false;
-        std::vector<HitEvent> events;
-        enemies.update(level, grid, player, sound, playerHit, events);
+    bool playerHit = false;
+    std::vector<HitEvent> events;
+    enemies.update(level, grid, player, sound, playerHit, events);
 
-        for (const auto& ev : events) {
+    for (const auto& ev : events) {
         if (ev.isEnemyKill) {
             if (isBonusStage) bonusKills++;
             sound.play(SFX_ENEMY_HIT);
@@ -524,9 +557,7 @@ void Game::update(u32 kDown, u32 kHeld) {
     }
 
     if (playerHit) {
-
         if (isBonusStage) {
-            // During a Bonus Stage, getting hit only resets the combo and stuns briefly without losing a life
             sound.play(SFX_MUSHROOM);
             spawnExplosion(player.getX(), player.getY(), C2D_Color32(255, 160, 40, 255), 14);
             spawnPopup(player.getX(), player.getY() - 12.0f, "STUNNED!", C2D_Color32(255, 160, 40, 255));
@@ -534,7 +565,7 @@ void Game::update(u32 kDown, u32 kHeld) {
             combo = 1;
             comboTimer = 0;
             player.reset();
-            player.activateDoubleShot(bonusTimer); // Keep Double Laser active for the remaining bonus time
+            player.activateDoubleShot(bonusTimer);
             return;
         }
 
@@ -554,6 +585,14 @@ void Game::update(u32 kDown, u32 kHeld) {
                 state = GameState::GAME_OVER;
                 saveHighScore();
                 sound.stopMusic();
+
+                if (newRecordAchieved && score > 0) {
+                    if (std::strcmp(stats.playerName, "PLAYER") == 0) {
+                        leaderboard.promptPlayerName(stats.playerName, stats.playerName);
+                        saveHighScore();
+                    }
+                    leaderboard.submitScore(stats.consoleId, stats.playerName, score, level);
+                }
             } else {
                 score += grid.repairAll();
                 enemies.clearTransientEnemies();
@@ -563,16 +602,15 @@ void Game::update(u32 kDown, u32 kHeld) {
         }
     }
 
-        if (isBonusStage) {
+    if (isBonusStage) {
         if (bonusTimer > 0) {
             bonusTimer--;
         } else {
-            // Bonus Stage completed: calculate reward and restore saved mushroom grid
             int stageReward = bonusKills * 150 + (bonusKills >= 15 ? 1000 : 0);
             score += stageReward;
             if (score > highScore) {
                 highScore = score;
-                newRecordAchieved = true;
+                                newRecordAchieved = true;
             }
             char sumBuf[64];
             std::snprintf(sumBuf, sizeof(sumBuf), "BONUS +%d PTS (%d KILLS)!", stageReward, bonusKills);
@@ -594,7 +632,6 @@ void Game::update(u32 kDown, u32 kHeld) {
 
 void Game::drawText(C2D_TextBuf buf, const char* str, float x, float y, float scale, u32 color, bool center, bool rightAlign) {
     (void)buf;
-    // Maps the old C2D_Text scales to crisp pixel-art multiples (1.0f = 8x8, 1.5f = 12x12, 2.0f = 16x16, 3.0f = 24x24)
     float arcadeScale = 1.0f;
     if (scale >= 1.20f)      arcadeScale = 3.0f; // Title CENTIPEDE (24px)
     else if (scale >= 0.70f) arcadeScale = 1.75f; // Banner / Game Over / Large Scores (14px)
@@ -609,7 +646,6 @@ void Game::renderTop(float eyeOffset) {
         C2D_TextBufClear(topTextBuf);
     }
 
-    // Natural diorama balance (65%): noticeable depth without ghosting on the mushrooms or text
     float e = eyeOffset * 0.65f;
 
     u32 green  = C2D_Color32(50, 235, 80, 255);
@@ -622,7 +658,6 @@ void Game::renderTop(float eyeOffset) {
     if (state == GameState::TITLE) {
         int frame = (animTimer / 6) % 2;
 
-        // Deep starry background behind everything (Z = -0.5f)
         for (int i = 0; i < 32; i++) {
             float sx = static_cast<float>((i * 73 + 19) % topW);
             float sy = static_cast<float>((i * 41 + 11 + (animTimer / 4)) % topH);
@@ -637,7 +672,7 @@ void Game::renderTop(float eyeOffset) {
                 C2D_Sprite mSpr;
                 C2D_SpriteFromSheet(&mSpr, spriteSheet, sprites_mushroom_4_idx);
                 C2D_SpriteSetCenter(&mSpr, 0.5f, 0.5f);
-                C2D_SpriteSetPos(&mSpr, decoX[i], decoY[i]); // Funghi sul piano neutro (0.0f)
+                C2D_SpriteSetPos(&mSpr, decoX[i], decoY[i]);
                 drawBrightSprite(&mSpr);
             }
 
@@ -659,11 +694,10 @@ void Game::renderTop(float eyeOffset) {
             drawBrightSprite(&hSpr);
         }
 
-        // Titolo con ombra sul piano vetro e testo leggermente sollevato
         drawText(topTextBuf, "CENTIPEDE", 203.0f, 67.0f, 1.38f, C2D_Color32(10, 75, 25, 255), true);
         drawText(topTextBuf, "CENTIPEDE", 200.0f + e * 0.90f, 64.0f, 1.38f, green, true);
         drawText(topTextBuf, "3DS ARCADE EDITION", 200.0f + e * 0.55f, 106.0f, 0.55f, yellow, true);
-        drawText(topTextBuf, "v1.1", 18.0f, 216.0f, 0.55f, gray, false, false);
+        drawText(topTextBuf, "v1.2", 18.0f, 216.0f, 0.55f, gray, false, false);
         drawText(topTextBuf, "by Cuki", 382.0f, 216.0f, 0.55f, gray, false, true);
 
         if (fadeAlpha > 0.0f) {
@@ -673,7 +707,6 @@ void Game::renderTop(float eyeOffset) {
         return;
     }
 
-    // 1. Starry background with two layers of depth behind the arena
     for (int i = 0; i < 24; i++) {
         float sx = static_cast<float>((i * 73 + 19) % topW);
         float sy = static_cast<float>((i * 41 + 11 + (animTimer / 5)) % topH);
@@ -685,18 +718,13 @@ void Game::renderTop(float eyeOffset) {
         C2D_DrawRectSolid(sx + shakeX - e * 1.2f, sy + shakeY, -0.5f, 1.5f, 1.5f, C2D_Color32(60, 80, 115, 255));
     }
 
-    // 2. Mushrooms anchored to the neutral plane (0.0f -> zero ghosting)
     grid.render(spriteSheet, shakeX, shakeY);
-
-    // 3. Enemies are slightly raised above the mushrooms (+0.45f)
     enemies.render(spriteSheet, animTimer, shakeX + e * 0.45f, shakeY, e * 0.15f);
 
-    // 4. Player on the same action plane as the enemies (+0.45f)
     if (state != GameState::GAME_OVER) {
         player.render(spriteSheet, animTimer, shakeX + e * 0.45f, shakeY, 0.0f);
     }
 
-    // 5. Power-ups, explosions, and text in the foreground
     if (spriteSheet) {
         for (const auto& d : drops) {
             size_t pIdx = (d.type == 0) ? sprites_doublelaser_idx : sprites_shield_idx;
@@ -787,11 +815,11 @@ void Game::renderBottom() {
         return;
     }
 
-    // Tab bar (GAME | STATS | INFO) during the game and when paused
+    // Tab bar (GAME | STATS | INFO | RANK) during the game and when paused
     menu.renderTabBar(botTextBuf);
 
     if (menu.getActiveTab() != 0 && (state == GameState::PLAYING || state == GameState::PAUSED)) {
-        menu.renderSubTabContent(botTextBuf, spriteSheet, animTimer, stats);
+        menu.renderSubTabContent(botTextBuf, spriteSheet, animTimer, stats, leaderboard);
         if (fadeAlpha > 0.0f) {
             u8 a = static_cast<u8>(fadeAlpha * 255.0f);
             C2D_DrawRectSolid(0.0f, 0.0f, 0.99f, Config::BOT_WIDTH, Config::BOT_HEIGHT, C2D_Color32(0, 0, 0, a));
@@ -799,14 +827,14 @@ void Game::renderBottom() {
         return;
     }
 
-        // --- TAB 0: GAME ---
+    // --- TAB 0: GAME ---
     C2D_DrawRectSolid(12.0f, 34.0f, 0.1f, 144.0f, 44.0f, cardBg);
     drawText(botTextBuf, "SCORE", 20.0f, 38.0f, 0.44f, cyan);
     std::snprintf(buf, sizeof(buf), "%06d", score);
     drawText(botTextBuf, buf, 20.0f, 53.0f, 0.68f, white);
 
     C2D_DrawRectSolid(164.0f, 34.0f, 0.1f, 144.0f, 44.0f, cardBg);
-    drawText(botTextBuf, "HIGH SCORE", 172.0f, 38.0f, 0.44f, yellow);
+        drawText(botTextBuf, "HIGH SCORE", 172.0f, 38.0f, 0.44f, yellow);
     std::snprintf(buf, sizeof(buf), "%06d", highScore);
     drawText(botTextBuf, buf, 172.0f, 53.0f, 0.68f, yellow);
 
@@ -939,6 +967,7 @@ void Game::renderBottom() {
 }
 
 void Game::cleanup() {
+    leaderboard.exit();
     sound.cleanup();
 
     if (topTextBuf) {

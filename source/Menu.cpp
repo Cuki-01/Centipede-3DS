@@ -1,6 +1,7 @@
 #include "Menu.hpp"
 #include "sprites.h"
 #include <cstdio>
+#include <cstring>
 #include "ArcadeFont.hpp"
 #include "Config.hpp"
 
@@ -16,20 +17,20 @@ void Menu::drawText(C2D_TextBuf buf, const char* str, float x, float y, float sc
     (void)buf;
     float arcadeScale = 1.0f;
     if (scale >= 0.80f)      arcadeScale = 1.75f; // < e >
-    else if (scale >= 0.54f) arcadeScale = 1.25f; //Headings and Large Numbers
+    else if (scale >= 0.54f) arcadeScale = 1.25f; // Headings and Large Numbers
     else                     arcadeScale = 1.0f;  // Native 8x8 (maximum readability)
 
     ArcadeFont::drawText(str, x, y, arcadeScale, color, center, rightAlign, 0.50f);
 }
 
-void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPaused, bool& resetStatsRequested, SoundManager& sound) {
-    resetStatsRequested = false;
+void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPaused, MenuActions& actions, SoundManager& sound) {
+    actions = MenuActions{};
     if (resetConfirmTimer > 0) resetConfirmTimer--;
     if (resetDoneTimer > 0) resetDoneTimer--;
 
     bool canNavigateTabs = (activeTab != 0) || isPaused;
 
-    // 1. L / R shoulder buttons:
+    // 1. L / R shoulder buttons (4 tabs: 0=GAME, 1=STATS, 2=INFO, 3=RANK)
     if (!canNavigateTabs) {
         if (kDown & KEY_L) {
             activeTab = 1;
@@ -48,30 +49,34 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
             }
         } else {
             if (kDown & KEY_L) {
-                activeTab = (activeTab + 2) % 3;
+                activeTab = (activeTab + 3) % 4;
                 infoCardFocused = false;
                 resetConfirmTimer = 0;
+                if (activeTab == 3) actions.refreshRank = true;
                 sound.play(SFX_MUSHROOM);
             } else if (kDown & KEY_R) {
-                activeTab = (activeTab + 1) % 3;
+                activeTab = (activeTab + 1) % 4;
                 infoCardFocused = false;
                 resetConfirmTimer = 0;
+                if (activeTab == 3) actions.refreshRank = true;
                 sound.play(SFX_MUSHROOM);
             }
         }
     }
 
-    // 2. Switch tabs using the touch controls on the top bar (y: 4..30)
+    // 2. Switch tabs using the touch controls on the top bar (y: 4..30) -> 4 tabs of 75px each
     if (screenTapped && tapPos.py >= 4 && tapPos.py <= 30) {
         int newTab = activeTab;
-        if (tapPos.px >= 10 && tapPos.px < 110) newTab = 0;
-        else if (tapPos.px >= 110 && tapPos.px < 210) newTab = 1;
-        else if (tapPos.px >= 210 && tapPos.px <= 310) newTab = 2;
+        if (tapPos.px >= 8 && tapPos.px < 85) newTab = 0;
+        else if (tapPos.px >= 85 && tapPos.px < 160) newTab = 1;
+        else if (tapPos.px >= 160 && tapPos.px < 235) newTab = 2;
+        else if (tapPos.px >= 235 && tapPos.px <= 312) newTab = 3;
 
         if (newTab != activeTab) {
             activeTab = newTab;
             infoCardFocused = false;
             resetConfirmTimer = 0;
+            if (activeTab == 3) actions.refreshRank = true;
             sound.play(SFX_MUSHROOM);
         }
     }
@@ -83,7 +88,7 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
             if (resetConfirmTimer > 0) {
                 resetConfirmTimer = 0;
                 resetDoneTimer = 90;
-                resetStatsRequested = true;
+                actions.resetStats = true;
                 sound.play(SFX_PLAYER_HIT);
             } else {
                 resetConfirmTimer = 180;
@@ -92,7 +97,7 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
         }
     }
 
-    // 4. D-Pad Navigation (active during Pause or when you're in STATS / INFO)
+    // 4. D-Pad Navigation
     if (canNavigateTabs) {
         if (activeTab == 2 && infoCardFocused) {
             if (kDown & KEY_LEFT) {
@@ -107,14 +112,16 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
             }
         } else {
             if (kDown & KEY_RIGHT) {
-                activeTab = (activeTab + 1) % 3;
+                activeTab = (activeTab + 1) % 4;
                 infoCardFocused = false;
                 resetConfirmTimer = 0;
+                if (activeTab == 3) actions.refreshRank = true;
                 sound.play(SFX_MUSHROOM);
             } else if (kDown & KEY_LEFT) {
-                activeTab = (activeTab + 2) % 3;
+                activeTab = (activeTab + 3) % 4;
                 infoCardFocused = false;
                 resetConfirmTimer = 0;
+                if (activeTab == 3) actions.refreshRank = true;
                 sound.play(SFX_MUSHROOM);
             } else if (activeTab == 2 && (kDown & KEY_DOWN)) {
                 infoCardFocused = true;
@@ -137,6 +144,25 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
             sound.play(SFX_MUSHROOM);
         }
     }
+
+        // 6. RANK tab actions (Edit Name / Refresh / Submit High Score)
+    if (activeTab == 3) {
+        bool tapName    = screenTapped && (tapPos.px >= 12 && tapPos.px <= 198 && tapPos.py >= 34 && tapPos.py <= 54);
+        bool tapRefresh = screenTapped && (tapPos.px >= 204 && tapPos.px <= 308 && tapPos.py >= 34 && tapPos.py <= 54);
+        bool tapSubmit  = screenTapped && (tapPos.px >= 50 && tapPos.px <= 270 && tapPos.py >= 192 && tapPos.py <= 212);
+
+        if (tapName || (kDown & KEY_Y)) {
+            actions.editName = true;
+            sound.play(SFX_MUSHROOM);
+        } else if (tapRefresh || (kDown & KEY_X)) {
+            actions.refreshRank = true;
+            lastRankFetchMs = osGetTime();
+            sound.play(SFX_MUSHROOM);
+        } else if (tapSubmit || (kDown & KEY_A)) {
+            actions.submitRank = true;
+            sound.play(SFX_POWERUP);
+        }
+    }
 }
 
 void Menu::renderTabBar(C2D_TextBuf buf) {
@@ -145,27 +171,28 @@ void Menu::renderTabBar(C2D_TextBuf buf) {
     u32 gray   = C2D_Color32(150, 155, 175, 255);
     u32 cardBg = C2D_Color32(24, 28, 44, 255);
 
-    const char* tabNames[3] = {"GAME", "STATS", "INFO"};
-    for (int t = 0; t < 3; t++) {
-        float tx = 12.0f + t * 100.0f;
+    const char* tabNames[4] = {"GAME", "STATS", "INFO", "RANK"};
+    for (int t = 0; t < 4; t++) {
+        float tx = 10.0f + t * 76.0f;
         bool selected = (activeTab == t);
         bool barFocused = selected && !infoCardFocused;
         u32 bgCol  = barFocused ? C2D_Color32(38, 52, 82, 255) : cardBg;
         u32 txtCol = selected ? yellow : gray;
-        C2D_DrawRectSolid(tx, 6.0f, 0.1f, 96.0f, 22.0f, bgCol);
+        C2D_DrawRectSolid(tx, 6.0f, 0.1f, 72.0f, 22.0f, bgCol);
         if (barFocused) {
-            C2D_DrawRectSolid(tx, 26.0f, 0.2f, 96.0f, 2.0f, green);
+            C2D_DrawRectSolid(tx, 26.0f, 0.2f, 72.0f, 2.0f, green);
         }
-        drawText(buf, tabNames[t], tx + 48.0f, 10.0f, 0.46f, txtCol, true);
+        drawText(buf, tabNames[t], tx + 36.0f, 10.0f, 0.46f, txtCol, true);
     }
 }
 
-void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animTimer, const SaveData& stats) {
+void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animTimer, const SaveData& stats, LeaderboardManager& leaderboard) {
     u32 white  = C2D_Color32(255, 255, 255, 255);
     u32 yellow = C2D_Color32(255, 232, 0, 255);
     u32 green  = C2D_Color32(50, 230, 80, 255);
     u32 cyan   = C2D_Color32(70, 220, 255, 255);
     u32 orange = C2D_Color32(255, 110, 40, 255);
+    u32 red    = C2D_Color32(255, 65, 65, 255);
     u32 gray   = C2D_Color32(150, 155, 175, 255);
     u32 cardBg = C2D_Color32(24, 28, 44, 255);
 
@@ -206,7 +233,6 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
         std::snprintf(bufStr, sizeof(bufStr), "POWER-UPS: %d", stats.powerUpsCollected);
         drawText(buf, bufStr, 236.0f, 166.0f, 0.42f, cyan, true);
 
-         // RESET STATS button with a 2-step confirmation
         u32 btnBg  = (resetConfirmTimer > 0) ? C2D_Color32(140, 30, 30, 255) : C2D_Color32(45, 25, 32, 255);
         u32 btnTxt = (resetConfirmTimer > 0) ? yellow : C2D_Color32(255, 85, 85, 255);
         C2D_DrawRectSolid(70.0f, 194.0f, 0.1f, 180.0f, 20.0f, btnBg);
@@ -214,15 +240,15 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
         if (resetDoneTimer > 0) {
             drawText(buf, "STATS CLEARED!", 160.0f, 197.0f, 0.42f, green, true);
         } else if (resetConfirmTimer > 0) {
-            drawText(buf, "TAP AGAIN / Y TO CONFIRM", 160.0f, 197.0f, 0.40f, btnTxt, true);
+                        drawText(buf, "TAP AGAIN / Y TO CONFIRM", 160.0f, 197.0f, 0.40f, btnTxt, true);
         } else {
             drawText(buf, "RESET STATS (TAP / Y)", 160.0f, 197.0f, 0.42f, btnTxt, true);
         }
 
         drawText(buf, "PAUSED - SELECT GAME TAB TO RESUME", 160.0f, 220.0f, 0.38f, gray, true);
-        } else if (activeTab == 2) {
-        // --- TAB 2: ENEMY INFO (Name at the top -> Sprite in the center -> Description at the bottom) ---
-       const char* names[6] = {
+    } else if (activeTab == 2) {
+        // --- TAB 2: ENEMY INFO ---
+        const char* names[6] = {
             "CENTIPEDE (100-10 PTS)",
             "SPIDER (300-900 PTS)",
             "FLEA (200 PTS - 2 HITS)",
@@ -230,14 +256,13 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
             "SPECIAL POWER-UPS",
             "BONUS STAGE (EVERY 4 WAVES)"
         };
-        /// Maximum of 32 characters per line: no overflow and crisp 1:1 font
         const char* desc1[6] = {
             "WINDS THROUGH MUSHROOMS",
             "BOUNCES IN PLAYER ZONE",
             "SPAWNS AT LVL 2+ WHEN",
             "SPAWNS AT LVL 4+ AND",
             "DOUBLE LASER: TWIN FIRE",
-            "20S RUSH EVERY 4TH WAVE"  
+            "20S RUSH EVERY 4TH WAVE"
         };
         const char* desc2[6] = {
             "& SPLITS WHEN SHOT.",
@@ -245,7 +270,7 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
             "MUSHROOMS ARE LOW.",
             "POISONS MUSHROOMS.",
             "BLUE SHIELD: BLOCKS",
-            "NO LIFE LOSS!",       
+            "NO LIFE LOSS!"
         };
         const char* desc3[6] = {
             "3X PTS IN FRENZY WAVES!",
@@ -253,13 +278,12 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
             "SPEEDS UP ON FIRST HIT.",
             "POISONED ONES MAKE CENTIPEDE DIVE!",
             "BLUE SHIELD: BLOCKS ONE ENEMY HIT",
-            "DOUBLE LASER + BONUS!"   
+            "DOUBLE LASER + BONUS!"
         };
 
         u32 infoBg = infoCardFocused ? C2D_Color32(30, 38, 60, 255) : cardBg;
         C2D_DrawRectSolid(12.0f, 34.0f, 0.1f, 296.0f, 174.0f, infoBg);
 
-        // Green border on the card when the D-Pad focus is on INFO
         if (infoCardFocused) {
             C2D_DrawRectSolid(12.0f, 34.0f, 0.2f, 296.0f, 2.0f, green);
             C2D_DrawRectSolid(12.0f, 206.0f, 0.2f, 296.0f, 2.0f, green);
@@ -267,15 +291,12 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
             C2D_DrawRectSolid(306.0f, 34.0f, 0.2f, 2.0f, 174.0f, green);
         }
 
-        // Name above
         drawText(buf, names[infoEnemyIdx], 160.0f, 43.0f, 0.54f, yellow, true);
 
-        // Side arrows < and > (yellow when the card has focus, green otherwise)
         u32 arrowCol = infoCardFocused ? yellow : green;
         drawText(buf, "<", 32.0f, 100.0f, 0.85f, arrowCol, true);
         drawText(buf, ">", 288.0f, 100.0f, 0.85f, arrowCol, true);
 
-        // Animated sprite in the center
         if (sheet) {
             int frame = (animTimer / 8) % 2;
             if (infoEnemyIdx == 0) {
@@ -354,7 +375,6 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
             }
         }
 
-        // Description on 3 well-spaced lines (clear 1:1 font)
         drawText(buf, desc1[infoEnemyIdx], 160.0f, 134.0f, 0.42f, white, true);
         drawText(buf, desc2[infoEnemyIdx], 160.0f, 148.0f, 0.42f, white, true);
         drawText(buf, desc3[infoEnemyIdx], 160.0f, 164.0f, 0.40f, cyan, true);
@@ -364,7 +384,60 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
         std::snprintf(bufStr, sizeof(bufStr), "CARD %d/6 - %s", infoEnemyIdx + 1, hint);
         drawText(buf, bufStr, 160.0f, 188.0f, 0.36f, gray, true);
 
-
         drawText(buf, "PAUSED - SELECT GAME TAB TO RESUME", 160.0f, 217.0f, 0.40f, yellow, true);
+      } else if (activeTab == 3) {
+        // --- TAB 3: ONLINE TOP 10 LEADERBOARD ---
+        NetStatus st = leaderboard.getStatus();
+        auto entries = leaderboard.getEntries();
+
+        // Header: Player Name (Y) + Refresh button (X)
+        C2D_DrawRectSolid(12.0f, 34.0f, 0.1f, 186.0f, 20.0f, cardBg);
+        std::snprintf(bufStr, sizeof(bufStr), "NAME: %s (Y)", stats.playerName);
+        drawText(buf, bufStr, 18.0f, 40.0f, 0.42f, cyan);
+
+        C2D_DrawRectSolid(204.0f, 34.0f, 0.1f, 104.0f, 20.0f, C2D_Color32(34, 48, 72, 255));
+        const char* refLbl = (st == NetStatus::LOADING) ? "SYNCING..." : "REFRESH (X)";
+        drawText(buf, refLbl, 256.0f, 40.0f, 0.42f, (st == NetStatus::LOADING) ? yellow : green, true);
+
+        // Main Top 10 List Box
+        C2D_DrawRectSolid(12.0f, 58.0f, 0.1f, 296.0f, 130.0f, cardBg);
+
+        if (st == NetStatus::LOADING && entries.empty()) {
+            drawText(buf, "CONNECTING TO SERVER...", 160.0f, 118.0f, 0.44f, yellow, true);
+        } else if (st == NetStatus::ERROR_NO_WIFI && entries.empty()) {
+            drawText(buf, "NO WI-FI CONNECTION", 160.0f, 110.0f, 0.44f, red, true);
+            drawText(buf, "ENABLE WI-FI AND TAP REFRESH", 160.0f, 126.0f, 0.40f, gray, true);
+        } else if (st == NetStatus::ERROR_HTTP && entries.empty()) {
+            drawText(buf, "SERVER UNREACHABLE", 160.0f, 110.0f, 0.44f, red, true);
+            drawText(buf, "TAP REFRESH TO TRY AGAIN", 160.0f, 126.0f, 0.40f, gray, true);
+        } else if (entries.empty()) {
+            drawText(buf, "NO SCORES YET!", 160.0f, 110.0f, 0.44f, yellow, true);
+            drawText(buf, "BE THE FIRST TO SUBMIT!", 160.0f, 126.0f, 0.40f, gray, true);
+        } else {
+            int maxRows = static_cast<int>(entries.size());
+            if (maxRows > 10) maxRows = 10;
+            for (int i = 0; i < maxRows; i++) {
+                float ry = 63.0f + i * 12.2f;
+                u32 rowCol = (i == 0) ? yellow : ((i < 3) ? cyan : white);
+                if (std::strncmp(entries[i].name, stats.playerName, 10) == 0) {
+                    rowCol = green;
+                }
+                std::snprintf(bufStr, sizeof(bufStr), "#%02d %-10s %07d W%02d",
+                              i + 1, entries[i].name, entries[i].score, entries[i].wave);
+                drawText(buf, bufStr, 160.0f, ry, 0.40f, rowCol, true);
+            }
+        }
+
+        // Submit High Score button (or Invalid Name warning)
+        if (st == NetStatus::ERROR_INVALID_NAME) {
+            C2D_DrawRectSolid(50.0f, 192.0f, 0.1f, 220.0f, 20.0f, C2D_Color32(90, 25, 25, 255));
+            drawText(buf, "NAME NOT ALLOWED! (Y)", 160.0f, 198.0f, 0.42f, red, true);
+        } else {
+            C2D_DrawRectSolid(50.0f, 192.0f, 0.1f, 220.0f, 20.0f, C2D_Color32(34, 58, 42, 255));
+            std::snprintf(bufStr, sizeof(bufStr), "SUBMIT BEST: %06d (A)", stats.highScore);
+            drawText(buf, bufStr, 160.0f, 198.0f, 0.42f, yellow, true);
+        }
+
+        drawText(buf, "PAUSED - SELECT GAME TAB TO RESUME", 160.0f, 218.0f, 0.38f, gray, true);
     }
 }
