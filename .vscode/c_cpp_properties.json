@@ -4,7 +4,8 @@
             "name": "3DS",
             "includePath": [
                 "${workspaceFolder}/**",
-                "C:/devkitPro/libctru/include"
+                "C:/devkitPro/libctru/include",
+                "C:/devkitPro/portlibs/3ds/include"
             ],
             "defines": [
                 "__3DS__"

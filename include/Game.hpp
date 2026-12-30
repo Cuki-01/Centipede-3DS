@@ -9,6 +9,7 @@
 #include "SoundManager.hpp"
 #include "SaveData.hpp"
 #include "Menu.hpp"
+#include "LeaderboardManager.hpp"
 
 enum class GameState {
     TITLE,
@@ -56,6 +57,7 @@ private:
     EnemyManager enemies;
     SoundManager sound;
     Menu menu;
+    LeaderboardManager leaderboard;
 
     GameState state = GameState::TITLE;
     int pauseSelection = 0;
@@ -100,6 +102,7 @@ private:
     void triggerFadeTo(GameState target, bool newGame = false);
     void loadHighScore();
     void saveHighScore();
+    void handleMenuActions(const MenuActions& actions);
     void startNewGame();
     void startLevel(int lvl);
     void spawnExplosion(float x, float y, u32 color, int count);

@@ -11,3 +11,6 @@ build/
 *.cia
 *.smdh
 romfs/gfx/*.t3x
+
+# Configurazione privata API / Chiave segreta
+include/SecretKey.hpp

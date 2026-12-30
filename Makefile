@@ -21,7 +21,7 @@ GRAPHICS	:=	gfx
 ROMFS		:=	romfs
 
 APP_TITLE	:=	Centipede 3DS
-APP_DESCRIPTION	:=	Centipede Modern Arcade Remake
+APP_DESCRIPTION	:=	Centipede Modern Remake
 APP_AUTHOR	:=	Cuki
 
 #---------------------------------------------------------------------------------
@@ -40,8 +40,8 @@ CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS	:= -lcitro2d -lcitro3d -lctru -lm
-LIBDIRS	:= $(CTRULIB)
+LIBS	:= -lcitro2d -lcitro3d -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lctru -lm
+LIBDIRS	:= $(CTRULIB) $(PORTLIBS)
 
 #---------------------------------------------------------------------------------
 # Regole interne
@@ -138,7 +138,9 @@ $(DEPSDIR)/romfs.bin	:	$(OUTPUT).3dsx
 
 $(OUTPUT).cia	:	$(OUTPUT).3dsx $(DEPSDIR)/banner.bnr $(DEPSDIR)/romfs.bin $(TOPDIR)/app.rsf
 	@echo building $(notdir $@)
-	@makerom -f cia -o $@ -elf $(OUTPUT).elf -rsf $(TOPDIR)/app.rsf -desc app:4 -icon $(OUTPUT).smdh -banner $(DEPSDIR)/banner.bnr -romfs $(DEPSDIR)/romfs.bin -exefslogo -target t -major 1 -minor 1 -micro 0
+	@makerom -f cia -o $@ -elf $(OUTPUT).elf -rsf $(TOPDIR)/app.rsf -desc app:4 -icon $(OUTPUT).smdh -banner $(DEPSDIR)/banner.bnr -romfs $(DEPSDIR)/romfs.bin -exefslogo -target t
+	@perl -0777 -i -pe 's/(\x00\x04\x00\x00\x0f\x84\x21\x00\x00\x00)\x00\x00/$${1}\x04\x20/s' $@
+	@perl -0777 -i -pe 's/(\x00\x04\x00\x00\x0f\x84\x21\x00\x00\x00\x00\x40.*?)\x00\x00(\x00\x01\x00\x00\x00\x00)/$${1}\x04\x20$${2}/s' $@
 
 $(OFILES_SOURCES) : $(HFILES)
 
