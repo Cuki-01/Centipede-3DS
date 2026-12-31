@@ -27,6 +27,8 @@ private:
     int resetConfirmTimer = 0;    // Timer for confirming statistics reset (180 frames = 3 seconds)
     int resetDoneTimer = 0;       // Feedback message after resetting
     u64 lastRankFetchMs = 0;      // Cooldown timestamp for automatic RANK tab fetches
+    bool showMedalsView = false;  // Toggle between STATS and MEDALS inside Tab 1
+    int medalPage = 0;            // 0 = medals 1..5, 1 = medals 6..10
 
     void drawText(C2D_TextBuf buf, const char* str, float x, float y, float scale, u32 color, bool center = false, bool rightAlign = false);
 };

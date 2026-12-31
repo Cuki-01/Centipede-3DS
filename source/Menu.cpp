@@ -11,6 +11,8 @@ void Menu::reset() {
     infoCardFocused = false;
     resetConfirmTimer = 0;
     resetDoneTimer = 0;
+    showMedalsView = false;
+    medalPage = 0;
 }
 
 void Menu::drawText(C2D_TextBuf buf, const char* str, float x, float y, float scale, u32 color, bool center, bool rightAlign) {
@@ -81,24 +83,45 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
         }
     }
 
-    // 3. RESET STATS button on the STATS tab (y: 194..216, or the Y key)
+    // 3. MEDALS & RESET STATS buttons on the STATS tab
     if (activeTab == 1) {
-        bool tapReset = screenTapped && (tapPos.px >= 70 && tapPos.px <= 250 && tapPos.py >= 194 && tapPos.py <= 216);
-        if (tapReset || (kDown & KEY_Y)) {
-            if (resetConfirmTimer > 0) {
-                resetConfirmTimer = 0;
-                resetDoneTimer = 90;
-                actions.resetStats = true;
-                sound.play(SFX_PLAYER_HIT);
-            } else {
-                resetConfirmTimer = 180;
+        if (showMedalsView) {
+            bool tapPrev = screenTapped && (tapPos.px >= 12 && tapPos.px <= 84 && tapPos.py >= 194 && tapPos.py <= 216);
+            bool tapBack = screenTapped && (tapPos.px >= 90 && tapPos.px <= 230 && tapPos.py >= 194 && tapPos.py <= 216);
+            bool tapNext = screenTapped && (tapPos.px >= 236 && tapPos.px <= 308 && tapPos.py >= 194 && tapPos.py <= 216);
+
+            if (tapBack || (kDown & (KEY_A | KEY_B))) {
+                showMedalsView = false;
                 sound.play(SFX_MUSHROOM);
+            } else if (tapPrev || tapNext || (kDown & (KEY_LEFT | KEY_RIGHT | KEY_L | KEY_R))) {
+                medalPage = 1 - medalPage;
+                sound.play(SFX_MUSHROOM);
+            }
+        } else {
+            bool tapMedals = screenTapped && (tapPos.px >= 12 && tapPos.px <= 156 && tapPos.py >= 194 && tapPos.py <= 216);
+            bool tapReset  = screenTapped && (tapPos.px >= 164 && tapPos.px <= 308 && tapPos.py >= 194 && tapPos.py <= 216);
+
+            if (tapMedals || (kDown & KEY_A)) {
+                showMedalsView = true;
+                medalPage = 0;
+                resetConfirmTimer = 0;
+                sound.play(SFX_MUSHROOM);
+            } else if (tapReset || (kDown & KEY_Y)) {
+                if (resetConfirmTimer > 0) {
+                    resetConfirmTimer = 0;
+                    resetDoneTimer = 90;
+                    actions.resetStats = true;
+                    sound.play(SFX_PLAYER_HIT);
+                } else {
+                    resetConfirmTimer = 180;
+                    sound.play(SFX_MUSHROOM);
+                }
             }
         }
     }
 
     // 4. D-Pad Navigation
-    if (canNavigateTabs) {
+    if (canNavigateTabs && !(activeTab == 1 && showMedalsView)) {
         if (activeTab == 2 && infoCardFocused) {
             if (kDown & KEY_LEFT) {
                 infoEnemyIdx = (infoEnemyIdx + 5) % 6;
@@ -198,7 +221,42 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
 
     char bufStr[64];
 
-    if (activeTab == 1) {
+        if (activeTab == 1) {
+        if (showMedalsView) {
+            // --- TAB 1 SUB-VIEW: ARCADE MEDALS ---
+            int unlocked = SaveManager::getUnlockedCount(stats);
+            C2D_DrawRectSolid(12.0f, 34.0f, 0.1f, 296.0f, 20.0f, cardBg);
+            std::snprintf(bufStr, sizeof(bufStr), "ARCADE MEDALS (%d/%d) - PAGE %d/2", unlocked, ACH_COUNT, medalPage + 1);
+            drawText(buf, bufStr, 160.0f, 40.0f, 0.42f, yellow, true);
+
+            int startIdx = medalPage * 5;
+            for (int i = 0; i < 5; i++) {
+                int idx = startIdx + i;
+                const auto& info = SaveManager::getAchievementInfo(idx);
+                bool hasIt = SaveManager::isUnlocked(stats, info.flag);
+
+                float ry = 58.0f + i * 26.5f;
+                u32 rowBg = hasIt ? C2D_Color32(34, 44, 28, 255) : cardBg;
+                C2D_DrawRectSolid(12.0f, ry, 0.1f, 296.0f, 24.0f, rowBg);
+
+                std::snprintf(bufStr, sizeof(bufStr), "%s %s", hasIt ? "[*]" : "[ ]", info.title);
+                drawText(buf, bufStr, 18.0f, ry + 3.0f, 0.40f, hasIt ? yellow : gray);
+                drawText(buf, info.desc, 18.0f, ry + 13.5f, 0.36f, hasIt ? white : C2D_Color32(105, 110, 125, 255));
+            }
+
+            C2D_DrawRectSolid(12.0f, 194.0f, 0.1f, 72.0f, 20.0f, C2D_Color32(34, 48, 72, 255));
+            drawText(buf, "< PREV", 48.0f, 200.0f, 0.40f, cyan, true);
+
+            C2D_DrawRectSolid(90.0f, 194.0f, 0.1f, 140.0f, 20.0f, C2D_Color32(34, 58, 42, 255));
+            drawText(buf, "BACK (B)", 160.0f, 200.0f, 0.40f, green, true);
+
+            C2D_DrawRectSolid(236.0f, 194.0f, 0.1f, 72.0f, 20.0f, C2D_Color32(34, 48, 72, 255));
+            drawText(buf, "NEXT >", 272.0f, 200.0f, 0.40f, cyan, true);
+
+            drawText(buf, "PAUSED - SELECT GAME TAB TO RESUME", 160.0f, 220.0f, 0.38f, gray, true);
+            return;
+        }
+
         // --- TAB 1: STATISTICS ---
         C2D_DrawRectSolid(12.0f, 34.0f, 0.1f, 144.0f, 42.0f, cardBg);
         drawText(buf, "GAMES PLAYED", 84.0f, 39.0f, 0.40f, cyan, true);
@@ -233,19 +291,25 @@ void Menu::renderSubTabContent(C2D_TextBuf buf, C2D_SpriteSheet sheet, int animT
         std::snprintf(bufStr, sizeof(bufStr), "POWER-UPS: %d", stats.powerUpsCollected);
         drawText(buf, bufStr, 236.0f, 166.0f, 0.42f, cyan, true);
 
+        int unlocked = SaveManager::getUnlockedCount(stats);
+        C2D_DrawRectSolid(12.0f, 194.0f, 0.1f, 144.0f, 20.0f, C2D_Color32(48, 44, 22, 255));
+        std::snprintf(bufStr, sizeof(bufStr), "MEDALS: %d/%d (A)", unlocked, ACH_COUNT);
+        drawText(buf, bufStr, 84.0f, 198.0f, 0.40f, yellow, true);
+
         u32 btnBg  = (resetConfirmTimer > 0) ? C2D_Color32(140, 30, 30, 255) : C2D_Color32(45, 25, 32, 255);
         u32 btnTxt = (resetConfirmTimer > 0) ? yellow : C2D_Color32(255, 85, 85, 255);
-        C2D_DrawRectSolid(70.0f, 194.0f, 0.1f, 180.0f, 20.0f, btnBg);
+        C2D_DrawRectSolid(164.0f, 194.0f, 0.1f, 144.0f, 20.0f, btnBg);
 
         if (resetDoneTimer > 0) {
-            drawText(buf, "STATS CLEARED!", 160.0f, 197.0f, 0.42f, green, true);
+            drawText(buf, "STATS CLEARED!", 236.0f, 198.0f, 0.40f, green, true);
         } else if (resetConfirmTimer > 0) {
-                        drawText(buf, "TAP AGAIN / Y TO CONFIRM", 160.0f, 197.0f, 0.40f, btnTxt, true);
+            drawText(buf, "CONFIRM RESET (Y)", 236.0f, 198.0f, 0.40f, btnTxt, true);
         } else {
-            drawText(buf, "RESET STATS (TAP / Y)", 160.0f, 197.0f, 0.42f, btnTxt, true);
+            drawText(buf, "RESET STATS (Y)", 236.0f, 198.0f, 0.40f, btnTxt, true);
         }
 
         drawText(buf, "PAUSED - SELECT GAME TAB TO RESUME", 160.0f, 220.0f, 0.38f, gray, true);
+
     } else if (activeTab == 2) {
         // --- TAB 2: ENEMY INFO ---
         const char* names[6] = {

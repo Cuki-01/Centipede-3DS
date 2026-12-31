@@ -12,12 +12,14 @@ enum SoundEffect {
     SFX_SCORPION,
     SFX_SPIDER,
     SFX_STEP,
+    SFX_ACHIEVEMENT,
     SFX_COUNT
 };
 
 enum MusicTrack {
     BGM_NONE = -1,
     BGM_NORMAL = 0,
+    BGM_TRIPLE,
     BGM_FRENZY,
     BGM_COUNT
 };
@@ -25,25 +27,32 @@ enum MusicTrack {
 class SoundManager {
 public:
     void init();
+    void stepMusicPreload();
+    void ensureMusicLoaded();
     void setAudioMode(int mode); // 0 = ALL, 1 = SFX ONLY, 2 = MUTED
     int getAudioMode() const { return audioMode; }
     void play(SoundEffect sfx);
     void setMusic(MusicTrack track);
+    void pauseMusic(bool paused);
     void stopMusic();
     void cleanup();
 
 private:
-    static constexpr int SFX_CHANNELS = 5; // Channels 0–4 for effects
-    static constexpr int BGM_CHANNEL  = 5; // Channel 5 is dedicated to music on loop
+    static constexpr int SFX_CHANNELS     = 5; // Channels 0–4 for effects
+    static constexpr int BGM_MAIN_CHANNEL = 5; // Channel 5: BGM_NORMAL (resumes where it left off!)
+    static constexpr int BGM_ALT_CHANNEL  = 6; // Channel 6: BGM_TRIPLE & BGM_FRENZY
 
     bool initialized = false;
+    bool musicGenerated = false;
+    bool mainTrackStarted = false;
+    bool musicPaused = false;
     int audioMode = 0;
     ndspWaveBuf channelBufs[SFX_CHANNELS] = {};
     s16* audioBuffers[SFX_COUNT] = {};
     int audioSamples[SFX_COUNT] = {};
     int nextChannel = 0;
 
-    ndspWaveBuf bgmWaveBuf = {};
+    ndspWaveBuf bgmWaveBufs[BGM_COUNT] = {};
     s16* bgmBuffers[BGM_COUNT] = {};
     int bgmSamples[BGM_COUNT] = {};
     MusicTrack currentTrack = BGM_NONE;
