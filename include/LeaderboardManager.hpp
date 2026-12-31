@@ -5,7 +5,7 @@
 #include <vector>
 
 struct LeaderboardEntry {
-    char name[11]; // Max 10 characters + '\0' terminator
+    char name[11]; // Max 10 caratteri + terminatore '\0'
     int score;
     int wave;
 };

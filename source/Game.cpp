@@ -24,7 +24,7 @@ void Game::init() {
 
     loadHighScore();
     state = GameState::TITLE;
-    titleCentipedeX = -20.0f;
+    titleCentipedeX = -38.0f;
 
     fadeAlpha = 1.0f;
     fadeDir = -1;
@@ -36,7 +36,7 @@ void Game::forcePause() {
         state = GameState::PAUSED;
         pauseSelection = 0;
         saveHighScore();
-        sound.stopMusic();
+        sound.pauseMusic(true);
     }
 }
 
@@ -48,67 +48,18 @@ void Game::triggerFadeTo(GameState target, bool newGame) {
 }
 
 void Game::loadHighScore() {
-    stats = SaveData{};
-    highScore = 0;
-    FILE* f = std::fopen("sdmc:/centipede_save.dat", "rb");
-    if (f) {
-        u32 firstWord = 0;
-        if (std::fread(&firstWord, sizeof(u32), 1, f) == 1) {
-            std::rewind(f);
-            if (firstWord == 0x43454E54) {
-                // Legge in sicurezza anche salvataggi creati con versioni precedenti (v2)
-                std::fread(&stats, 1, sizeof(SaveData), f);
-                stats.version = 3;
-                stats.playerName[10] = '\0';
-                stats.consoleId[24] = '\0';
-                if (stats.playerName[0] == '\0') {
-                    std::strcpy(stats.playerName, "PLAYER");
-                }
-            } else {
-                int oldHigh = 0;
-                std::fread(&oldHigh, sizeof(int), 1, f);
-                stats.highScore = oldHigh;
-            }
-        }
-        std::fclose(f);
-    }
-
-    if (stats.consoleId[0] == '\0') {
-        std::snprintf(stats.consoleId, sizeof(stats.consoleId), "3DS-%08X%08X",
-                      static_cast<unsigned>(std::rand()),
-                      static_cast<unsigned>(osGetTime() & 0xFFFFFFFF));
-        saveHighScore();
-    }
-
+    SaveManager::load(stats);
     highScore = stats.highScore;
     sound.setAudioMode(stats.audioMode);
 }
 
 void Game::saveHighScore() {
-    if (highScore > stats.highScore) {
-        stats.highScore = highScore;
-    }
-    if (level > stats.maxLevel) {
-        stats.maxLevel = level;
-    }
-    FILE* f = std::fopen("sdmc:/centipede_save.dat", "wb");
-    if (f) {
-        std::fwrite(&stats, sizeof(SaveData), 1, f);
-        std::fclose(f);
-    }
+    SaveManager::save(stats, highScore, level);
 }
 
 void Game::handleMenuActions(const MenuActions& actions) {
     if (actions.resetStats) {
-        char savedName[11];
-        char savedId[25];
-        std::memcpy(savedName, stats.playerName, sizeof(savedName));
-        std::memcpy(savedId, stats.consoleId, sizeof(savedId));
-        stats = SaveData{};
-        stats.highScore = highScore;
-        std::memcpy(stats.playerName, savedName, sizeof(savedName));
-        std::memcpy(stats.consoleId, savedId, sizeof(savedId));
-        saveHighScore();
+        SaveManager::resetStats(stats, highScore);
     }
     if (actions.editName) {
         if (leaderboard.promptPlayerName(stats.playerName, stats.playerName)) {
@@ -154,6 +105,13 @@ void Game::spawnPopup(float x, float y, const char* label, u32 color) {
     popups.push_back(fp);
 }
 
+void Game::triggerAchievement(AchievementFlag flag) {
+    if (SaveManager::unlock(stats, flag)) {
+        pendingMedals.push_back(flag);
+        SaveManager::saveAsync(stats, highScore, level);
+    }
+}
+
 void Game::startNewGame() {
     powerUpCooldown = 0;
     score = 0;
@@ -167,7 +125,11 @@ void Game::startNewGame() {
     level = 1;
     combo = 1;
     comboTimer = 0;
+    combo4xStreak = 0;
+    flawlessWaveStreak = 0;
     pauseSelection = 0;
+    medalBannerTimer = 0;
+    pendingMedals.clear();
     menu.reset();
     particles.clear();
     popups.clear();
@@ -175,6 +137,7 @@ void Game::startNewGame() {
     stats.gamesPlayed++;
     state = GameState::PLAYING;
     sound.play(SFX_POWERUP);
+    sound.ensureMusicLoaded();
     startLevel(level);
 }
 
@@ -196,7 +159,7 @@ void Game::startLevel(int lvl) {
         enemies.spawnBonusWave(lvl);
         levelBannerText = "BONUS STAGE! 20s";
         levelBannerTimer = 110;
-        saveHighScore();
+        SaveManager::saveAsync(stats, highScore, level);
         return;
     }
 
@@ -208,8 +171,13 @@ void Game::startLevel(int lvl) {
     if (score > highScore) {
         highScore = score;
     }
-    saveHighScore();
+    if (lvl >= 15) {
+        triggerAchievement(ACH_WAVE_15);
+    }
+
+    SaveManager::saveAsync(stats, highScore, level);
     player.reset();
+
     drops.clear();
     enemies.spawnLevel(lvl);
 
@@ -256,14 +224,21 @@ void Game::update(u32 kDown, u32 kHeld) {
         if (popups[i].life <= 0) popups.erase(popups.begin() + i);
     }
 
+    // Preload 1 BGM track per frame during the first 3 black frames before fade-in starts
+    if (state == GameState::TITLE && animTimer <= 3) {
+        sound.stepMusicPreload();
+        return;
+    }
+
     // Fade (Fade-in / Fade-out)
     if (fadeDir == -1) {
-        fadeAlpha -= 0.07f;
+        fadeAlpha -= 0.16f;
         if (fadeAlpha <= 0.0f) {
             fadeAlpha = 0.0f;
             fadeDir = 0;
         }
-    } else if (fadeDir == 1) {
+    }
+    else if (fadeDir == 1) {
         fadeAlpha += 0.08f;
         if (fadeAlpha >= 1.0f) {
             fadeAlpha = 1.0f;
@@ -285,7 +260,7 @@ void Game::update(u32 kDown, u32 kHeld) {
         hidTouchRead(&tapPos);
     }
 
-    if (state == GameState::TITLE) {
+        if (state == GameState::TITLE) {
         sound.stopMusic();
         titleCentipedeX += 2.2f;
         if (titleCentipedeX > Config::TOP_WIDTH + 150.0f) {
@@ -309,18 +284,22 @@ void Game::update(u32 kDown, u32 kHeld) {
         return;
     }
 
-    if (state == GameState::PAUSED) {
-        sound.stopMusic();
+        if (state == GameState::PAUSED) {
+        sound.pauseMusic(true);
 
         MenuActions actions;
         menu.update(kDown, screenTapped, tapPos, true, actions, sound);
         handleMenuActions(actions);
 
+        MusicTrack resumeTrack = (isBonusStage || enemies.isEnragedActive()) ? BGM_FRENZY
+                               : (level >= 6 && level % 6 == 0)              ? BGM_TRIPLE
+                                                                             : BGM_NORMAL;
+
         if ((kDown & KEY_START) || ((kDown & KEY_X) && menu.getActiveTab() != 3)) {
             menu.reset();
             state = GameState::PLAYING;
             waitReleaseFire = true;
-            sound.setMusic(enemies.isEnragedActive() ? BGM_FRENZY : BGM_NORMAL);
+            sound.setMusic(resumeTrack);
             return;
         }
 
@@ -334,7 +313,7 @@ void Game::update(u32 kDown, u32 kHeld) {
                     pauseSelection = 0;
                     state = GameState::PLAYING;
                     waitReleaseFire = true;
-                                        sound.setMusic(enemies.isEnragedActive() ? BGM_FRENZY : BGM_NORMAL);
+                    sound.setMusic(resumeTrack);
                     return;
                 } else if (tapPos.py >= 191 && tapPos.py <= 216) {
                     pauseSelection = 1;
@@ -347,7 +326,7 @@ void Game::update(u32 kDown, u32 kHeld) {
                 if (pauseSelection == 0) {
                     state = GameState::PLAYING;
                     waitReleaseFire = true;
-                    sound.setMusic(enemies.isEnragedActive() ? BGM_FRENZY : BGM_NORMAL);
+                    sound.setMusic(resumeTrack);
                 } else {
                     sound.play(SFX_MUSHROOM);
                     triggerFadeTo(GameState::TITLE, false);
@@ -376,7 +355,7 @@ void Game::update(u32 kDown, u32 kHeld) {
         state = GameState::PAUSED;
         pauseSelection = 0;
         saveHighScore();
-        sound.stopMusic();
+        sound.pauseMusic(true);
         return;
     }
 
@@ -389,14 +368,35 @@ void Game::update(u32 kDown, u32 kHeld) {
         state = GameState::PAUSED;
         pauseSelection = 0;
         saveHighScore();
-        sound.stopMusic();
+        sound.pauseMusic(true);
         return;
     }
 
-    sound.setMusic((isBonusStage || enemies.isEnragedActive()) ? BGM_FRENZY : BGM_NORMAL);
+    MusicTrack desiredTrack = (isBonusStage || enemies.isEnragedActive()) ? BGM_FRENZY
+                            : (level >= 6 && level % 6 == 0)              ? BGM_TRIPLE
+                                                                          : BGM_NORMAL;
+    sound.setMusic(desiredTrack);
 
     if (levelBannerTimer > 0) levelBannerTimer--;
     if (bonusSummaryTimer > 0) bonusSummaryTimer--;
+    if (medalBannerTimer > 0) {
+        medalBannerTimer--;
+    } else if (!pendingMedals.empty()) {
+        AchievementFlag nextFlag = pendingMedals.front();
+        pendingMedals.erase(pendingMedals.begin());
+        for (int m = 0; m < ACH_COUNT; ++m) {
+            const auto& info = SaveManager::getAchievementInfo(m);
+            if (info.flag == nextFlag) {
+                char mBuf[64];
+                std::snprintf(mBuf, sizeof(mBuf), "MEDAL: %s!", info.title);
+                medalBannerText = mBuf;
+                medalBannerTimer = 150; // 2.5 seconds
+                sound.play(SFX_ACHIEVEMENT);
+                break;
+            }
+        }
+    }
+
     if (powerUpCooldown > 0) powerUpCooldown--;
 
     if (comboTimer > 0) {
@@ -416,13 +416,13 @@ void Game::update(u32 kDown, u32 kHeld) {
         }
     }
 
-    // Interactive bottom bar on the GAME tab (y: 212..236)
+        // Interactive bottom bar on the GAME tab (y: 212..236)
     if (menu.getActiveTab() == 0 && screenTapped && tapPos.py >= 212 && tapPos.py <= 236) {
         if (tapPos.px >= 35 && tapPos.px <= 135) {
             state = GameState::PAUSED;
             pauseSelection = 0;
             saveHighScore();
-            sound.stopMusic();
+            sound.pauseMusic(true);
             return;
         } else if (tapPos.px >= 140 && tapPos.px <= 205) {
             MenuActions dummyActions;
@@ -430,7 +430,7 @@ void Game::update(u32 kDown, u32 kHeld) {
             state = GameState::PAUSED;
             pauseSelection = 0;
             saveHighScore();
-            sound.stopMusic();
+            sound.pauseMusic(true);
             return;
         } else if (tapPos.px >= 210 && tapPos.px <= 295) {
             int nextMode = (sound.getAudioMode() + 1) % 3;
@@ -448,6 +448,7 @@ void Game::update(u32 kDown, u32 kHeld) {
     if (missedShot) {
         combo = 1;
         comboTimer = 0;
+        combo4xStreak = 0;
     }
 
     for (const auto& b : player.getBullets()) {
@@ -478,10 +479,10 @@ void Game::update(u32 kDown, u32 kHeld) {
             b.active = false;
             sound.play(SFX_MUSHROOM);
             spawnExplosion(b.x, hitY, destroyed ? C2D_Color32(255, 70, 70, 255) : C2D_Color32(80, 230, 90, 255), destroyed ? 10 : 5);
-            if (destroyed) {
+                        if (destroyed) {
                 stats.mushroomsDestroyed++;
                 score += 1 * combo;
-                if (drops.empty() && powerUpCooldown == 0 && (std::rand() % 100) < 6) {
+                if (!isBonusStage && drops.empty() && powerUpCooldown == 0 && (std::rand() % 100) < 6) {
                     int dropType = 0;
                     if (!player.isShieldActive() && (std::rand() % 100) < 30) {
                         dropType = 1;
@@ -499,12 +500,14 @@ void Game::update(u32 kDown, u32 kHeld) {
             stats.powerUpsCollected++;
             sound.play(SFX_POWERUP);
             if (drops[i].type == 0) {
-                player.activateDoubleShot(480);
+                if (!isBonusStage) player.activateDoubleShot(480);
                 spawnPopup(player.getX(), player.getY() - 12.0f, "DOUBLE SHOT!", C2D_Color32(80, 230, 255, 255));
-            } else {
+            }
+             else {
                 player.activateShield();
                 spawnPopup(player.getX(), player.getY() - 12.0f, "SHIELD!", C2D_Color32(255, 220, 50, 255));
             }
+
             spawnExplosion(drops[i].x, drops[i].y, C2D_Color32(255, 255, 255, 255), 12);
             drops.erase(drops.begin() + i);
             continue;
@@ -529,6 +532,28 @@ void Game::update(u32 kDown, u32 kHeld) {
             else if (ev.type == EnemyType::SPIDER) stats.spidersKilled++;
             else if (ev.type == EnemyType::FLEA) stats.fleasKilled++;
             else if (ev.type == EnemyType::SCORPION) stats.scorpionsKilled++;
+
+            if (ev.type == EnemyType::SPIDER || ev.type == EnemyType::FLEA || ev.type == EnemyType::SCORPION) {
+                triggerAchievement(ACH_FIRST_BLOOD);
+            }
+
+            if (combo >= 4) {
+                combo4xStreak++;
+                if (combo4xStreak >= 10) triggerAchievement(ACH_COMBO_MASTER);
+            } else {
+                combo4xStreak = 0;
+            }
+
+            if (ev.type == EnemyType::SPIDER && ev.basePoints >= 900) {
+                stats.closeSpidersKilled++;
+                if (stats.closeSpidersKilled >= 5) triggerAchievement(ACH_SPIDER_HUNTER);
+            }
+            if (ev.type == EnemyType::SCORPION && stats.scorpionsKilled >= 15) {
+                triggerAchievement(ACH_SCORPION_SLAYER);
+            }
+
+            int totalCareerKills = stats.centipedesKilled + stats.spidersKilled + stats.fleasKilled + stats.scorpionsKilled;
+            if (totalCareerKills >= 2500) triggerAchievement(ACH_EXTERMINATOR);
         }
         int finalPts = ev.basePoints * combo;
         score += finalPts;
@@ -546,17 +571,22 @@ void Game::update(u32 kDown, u32 kHeld) {
         highScore = score;
         newRecordAchieved = true;
     }
+    if (score >= 75000) {
+        triggerAchievement(ACH_ARCADE_MASTER);
+    }
 
-    if (score >= nextExtraLife) {
-        if (lives < 6) {
-            lives++;
-            sound.play(SFX_POWERUP);
-            spawnPopup(player.getX(), player.getY() - 14.0f, "1UP!", C2D_Color32(80, 255, 255, 255));
-        }
+        if (score >= nextExtraLife) {
+            if (lives < 6) {
+                lives++;
+                sound.play(SFX_POWERUP);
+                spawnPopup(player.getX(), player.getY() - 14.0f, "1UP!", C2D_Color32(80, 255, 255, 255));
+            }
         nextExtraLife += 12000;
     }
 
     if (playerHit) {
+        combo4xStreak = 0;
+        flawlessWaveStreak = 0;
         if (isBonusStage) {
             sound.play(SFX_MUSHROOM);
             spawnExplosion(player.getX(), player.getY(), C2D_Color32(255, 160, 40, 255), 14);
@@ -587,11 +617,14 @@ void Game::update(u32 kDown, u32 kHeld) {
                 sound.stopMusic();
 
                 if (newRecordAchieved && score > 0) {
-                    if (std::strcmp(stats.playerName, "PLAYER") == 0) {
-                        leaderboard.promptPlayerName(stats.playerName, stats.playerName);
-                        saveHighScore();
+                    u32 wifiStatus = 0;
+                    if (R_SUCCEEDED(ACU_GetWifiStatus(&wifiStatus)) && wifiStatus != 0) {
+                        if (std::strcmp(stats.playerName, "PLAYER") == 0) {
+                            leaderboard.promptPlayerName(stats.playerName, stats.playerName);
+                            saveHighScore();
+                        }
+                        leaderboard.submitScore(stats.consoleId, stats.playerName, score, level);
                     }
-                    leaderboard.submitScore(stats.consoleId, stats.playerName, score, level);
                 }
             } else {
                 score += grid.repairAll();
@@ -606,11 +639,21 @@ void Game::update(u32 kDown, u32 kHeld) {
         if (bonusTimer > 0) {
             bonusTimer--;
         } else {
+            if (bonusKills >= 25) {
+                triggerAchievement(ACH_BONUS_ACE);
+            }
+            flawlessWaveStreak++;
+            if (flawlessWaveStreak >= 3) {
+                triggerAchievement(ACH_UNTOUCHABLE);
+            }
             int stageReward = bonusKills * 150 + (bonusKills >= 15 ? 1000 : 0);
             score += stageReward;
             if (score > highScore) {
                 highScore = score;
-                                newRecordAchieved = true;
+                newRecordAchieved = true;
+            }
+            if (score >= 75000) {
+                triggerAchievement(ACH_ARCADE_MASTER);
             }
             char sumBuf[64];
             std::snprintf(sumBuf, sizeof(sumBuf), "BONUS +%d PTS (%d KILLS)!", stageReward, bonusKills);
@@ -624,6 +667,17 @@ void Game::update(u32 kDown, u32 kHeld) {
             startLevel(level);
         }
     } else if (enemies.isCentipedeCleared()) {
+        triggerAchievement(ACH_FIRST_BLOOD);
+        flawlessWaveStreak++;
+        if (flawlessWaveStreak >= 3) {
+            triggerAchievement(ACH_UNTOUCHABLE);
+        }
+        if (enemies.isEnragedActive()) {
+            stats.frenzyWavesCleared++;
+            if (stats.frenzyWavesCleared >= 5) {
+                triggerAchievement(ACH_FRENZY_SURVIVOR);
+            }
+        }
         sound.play(SFX_LEVEL_UP);
         level++;
         startLevel(level);
@@ -697,7 +751,7 @@ void Game::renderTop(float eyeOffset) {
         drawText(topTextBuf, "CENTIPEDE", 203.0f, 67.0f, 1.38f, C2D_Color32(10, 75, 25, 255), true);
         drawText(topTextBuf, "CENTIPEDE", 200.0f + e * 0.90f, 64.0f, 1.38f, green, true);
         drawText(topTextBuf, "3DS ARCADE EDITION", 200.0f + e * 0.55f, 106.0f, 0.55f, yellow, true);
-        drawText(topTextBuf, "v1.2", 18.0f, 216.0f, 0.55f, gray, false, false);
+        drawText(topTextBuf, "v1.3", 18.0f, 216.0f, 0.55f, gray, false, false);
         drawText(topTextBuf, "by Cuki", 382.0f, 216.0f, 0.55f, gray, false, true);
 
         if (fadeAlpha > 0.0f) {
@@ -761,6 +815,71 @@ void Game::renderTop(float eyeOffset) {
         drawText(topTextBuf, levelBannerText.c_str(), 200.0f + e * 0.80f, 102.0f, 0.80f, bannerCol, true);
     } else if (bonusSummaryTimer > 0 && state == GameState::PLAYING) {
         drawText(topTextBuf, bonusSummaryText.c_str(), 200.0f + e * 0.80f, 76.0f, 0.68f, C2D_Color32(80, 255, 140, 255), true);
+    }
+
+    if (medalBannerTimer > 0 && state == GameState::PLAYING) {
+        // Smooth animation: descent + fade-in (20 frames) and ascent + fade-out (20 frames)
+        float progress = 1.0f;
+        if (medalBannerTimer > 130) {
+            progress = static_cast<float>(150 - medalBannerTimer) / 20.0f;
+        } else if (medalBannerTimer < 20) {
+            progress = static_cast<float>(medalBannerTimer) / 20.0f;
+        }
+        float ease = 1.0f - (1.0f - progress) * (1.0f - progress);
+
+        float boxW = 264.0f;
+        float boxH = 24.0f;
+        float cut  = 4.0f; // Round off arcade corners
+        float bx   = (400.0f - boxW) * 0.5f + e * 0.80f;
+        float by   = -boxH + (boxH + 10.0f) * ease;
+
+        // Ultra-transparent glass (alpha 12, inner band set to zero)
+        u8 bgAlpha    = static_cast<u8>(12.0f * ease);
+        u8 innerAlpha = 0;
+        u8 brdAlpha   = static_cast<u8>(245.0f * ease);
+
+        u32 boxBg    = C2D_Color32(10, 14, 24, bgAlpha);
+        u32 innerBg  = C2D_Color32(45, 38, 12, innerAlpha);
+        u32 goldMain = C2D_Color32(255, 220, 45, brdAlpha);
+        u32 goldSoft = C2D_Color32(200, 155, 25, static_cast<u8>(160.0f * ease));
+        u32 txtCol   = C2D_Color32(255, 242, 120, brdAlpha);
+
+        // 1. Semi-transparent background with rounded corners (formed by two rectangles)
+        C2D_DrawRectSolid(bx + cut, by, 0.85f, boxW - cut * 2.0f, boxH, boxBg);
+        C2D_DrawRectSolid(bx, by + cut, 0.85f, boxW, boxH - cut * 2.0f, boxBg);
+
+        // Thin, translucent, gold-colored inner band
+        C2D_DrawRectSolid(bx + cut + 1.0f, by + 2.0f, 0.86f, boxW - (cut + 1.0f) * 2.0f, boxH - 4.0f, innerBg);
+
+        // 2. Gold outer edge + beveled corners
+        float t = 1.5f;
+        C2D_DrawRectSolid(bx + cut, by, 0.87f, boxW - cut * 2.0f, t, goldMain);               // Top
+        C2D_DrawRectSolid(bx + cut, by + boxH - t, 0.87f, boxW - cut * 2.0f, t, goldMain);    // Bottom
+        C2D_DrawRectSolid(bx, by + cut, 0.87f, t, boxH - cut * 2.0f, goldMain);               // Left
+        C2D_DrawRectSolid(bx + boxW - t, by + cut, 0.87f, t, boxH - cut * 2.0f, goldMain);    // Right
+
+        // Diagonal notches on the beveled corners
+        C2D_DrawRectSolid(bx + 1.5f, by + 1.5f, 0.87f, cut - 1.0f, t, goldSoft);
+        C2D_DrawRectSolid(bx + boxW - cut - 0.5f, by + 1.5f, 0.87f, cut - 1.0f, t, goldSoft);
+        C2D_DrawRectSolid(bx + 1.5f, by + boxH - t - 1.5f, 0.87f, cut - 1.0f, t, goldSoft);
+        C2D_DrawRectSolid(bx + boxW - cut - 0.5f, by + boxH - t - 1.5f, 0.87f, cut - 1.0f, t, goldSoft);
+
+        // 3. Mini pixel-art trophy on the left (cup + handles + stem + base)
+        float mx = bx + 14.0f;
+        float my = by + 6.0f;
+        u32 cupDark  = C2D_Color32(195, 135, 15, brdAlpha);
+        u32 cupShine = C2D_Color32(255, 252, 195, brdAlpha);
+
+        C2D_DrawRectSolid(mx + 2.0f, my,        0.88f, 8.0f, 5.0f, goldMain); // Upper cup
+        C2D_DrawRectSolid(mx + 3.0f, my + 5.0f, 0.88f, 6.0f, 2.0f, goldMain); // Tapered cup
+        C2D_DrawRectSolid(mx,        my + 1.0f, 0.88f, 2.0f, 3.0f, cupDark);  // Left-handed neck
+        C2D_DrawRectSolid(mx + 10.0f,my + 1.0f, 0.88f, 2.0f, 3.0f, cupDark);  // Right-handed neck
+        C2D_DrawRectSolid(mx + 5.0f, my + 7.0f, 0.88f, 2.0f, 3.0f, cupDark);  //Central stem
+        C2D_DrawRectSolid(mx + 2.0f, my + 10.0f,0.88f, 8.0f, 2.0f, goldMain); // Pedestal
+        C2D_DrawRectSolid(mx + 3.0f, my + 1.0f, 0.89f, 2.0f, 3.0f, cupShine); // Light reflection
+
+        // 4. Text centered and slightly shifted to the right to balance the icon
+        ArcadeFont::drawText(medalBannerText.c_str(), 206.0f + e * 0.80f, by + 8.0f, 1.0f, txtCol, true, false, 0.90f);
     }
 
     if (fadeAlpha > 0.0f) {
@@ -955,9 +1074,9 @@ void Game::renderBottom() {
         drawText(botTextBuf, "DRAG HERE TO MOVE (TOUCH)", 160.0f, 168.0f, 0.44f, border, true);
     }
 
-    const char* gameAudioLbl = (sound.getAudioMode() == 0) ? "START:PAUSE | L:TABS | SFX:ALL"
-                             : (sound.getAudioMode() == 1) ? "START:PAUSE | L:TABS | SFX:ONLY"
-                                                           : "START:PAUSE | L:TABS | MUTED";
+        const char* gameAudioLbl = (sound.getAudioMode() == 0) ? "START/X:PAUSE | L:TABS | SFX:ALL"
+                             : (sound.getAudioMode() == 1) ? "START/X:PAUSE | L:TABS | SFX:ONLY"
+                                                           : "START/X:PAUSE | L:TABS | MUTED";
     drawText(botTextBuf, gameAudioLbl, 160.0f, 217.0f, 0.44f, (sound.getAudioMode() == 2) ? red : gray, true);
 
     if (fadeAlpha > 0.0f) {
@@ -967,6 +1086,7 @@ void Game::renderBottom() {
 }
 
 void Game::cleanup() {
+    SaveManager::flush();
     leaderboard.exit();
     sound.cleanup();
 

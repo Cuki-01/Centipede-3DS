@@ -73,6 +73,9 @@ private:
 
     int combo = 1;
     int comboTimer = 0;
+    int combo4xStreak = 0;      // Consecutive kills while at 4x combo
+    int flawlessWaveStreak = 0; // Consecutive waves cleared without taking a hit
+
     int powerUpCooldown = 0;
 
     int animTimer = 0;
@@ -95,11 +98,17 @@ private:
     int bonusSummaryTimer = 0;
     std::string bonusSummaryText;
 
+    // Achievement / Medal pop-up banner
+    int medalBannerTimer = 0;
+    std::string medalBannerText;
+    std::vector<AchievementFlag> pendingMedals;
+
     std::vector<Particle> particles;
     std::vector<FloatingPopup> popups;
     std::vector<PowerUpDrop> drops;
 
     void triggerFadeTo(GameState target, bool newGame = false);
+    void triggerAchievement(AchievementFlag flag);
     void loadHighScore();
     void saveHighScore();
     void handleMenuActions(const MenuActions& actions);

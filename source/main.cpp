@@ -32,7 +32,20 @@ int main(int argc, char* argv[]) {
 
     aptHook(&hookCookie, onAptEvent, &game);
 
+    constexpr double STEP_MS = 1000.0 / 60.0; // Fixed 60 Hz logic step (16.6667 ms)
+    u64 prevTimeMs = osGetTime();
+    double accumulatorMs = 0.0;
+
     while (aptMainLoop()) {
+        u64 nowMs = osGetTime();
+        double deltaMs = static_cast<double>(nowMs - prevTimeMs);
+        prevTimeMs = nowMs;
+
+        // Clamp delta after sleep, pause, or Swkbd so logic never jumps ahead
+        if (deltaMs < 0.0) deltaMs = 0.0;
+        if (deltaMs > 50.0) deltaMs = 50.0;
+        accumulatorMs += deltaMs;
+
         hidScanInput();
         u32 kDown = hidKeysDown();
         u32 kHeld = hidKeysHeld();
@@ -41,7 +54,18 @@ int main(int argc, char* argv[]) {
             break;
         }
 
-        game.update(kDown, kHeld);
+        // Always run at least 1 update per frame on fast systems, and catch up on real 3DS if 3D slider drops a frame
+        if (accumulatorMs < STEP_MS) {
+            accumulatorMs = 0.0;
+            game.update(kDown, kHeld);
+        } else {
+            int steps = 0;
+            while (accumulatorMs >= STEP_MS && steps < 3) {
+                game.update(steps == 0 ? kDown : 0, kHeld);
+                accumulatorMs -= STEP_MS;
+                steps++;
+            }
+        }
 
         float slider = osGet3DSliderState(); // 0.0f (3D off) -> 1.0f (3D max)
 
