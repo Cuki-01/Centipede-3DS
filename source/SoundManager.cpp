@@ -483,8 +483,22 @@ void SoundManager::pauseMusic(bool paused) {
 
 void SoundManager::stopMusic() {
     if (!initialized) return;
-    ndspChnWaveBufClear(BGM_MAIN_CHANNEL);
-    ndspChnWaveBufClear(BGM_ALT_CHANNEL);
+    int bgmChannels[2] = { BGM_MAIN_CHANNEL, BGM_ALT_CHANNEL };
+    float bgmMix[12] = {0};
+    bgmMix[0] = 0.85f;
+    bgmMix[1] = 0.85f;
+
+    for (int i = 0; i < 2; i++) {
+        int ch = bgmChannels[i];
+        ndspChnSetPaused(ch, false);
+        ndspChnWaveBufClear(ch);
+        ndspChnReset(ch);
+        ndspChnSetInterp(ch, NDSP_INTERP_LINEAR);
+        ndspChnSetRate(ch, 11025.0f);
+        ndspChnSetFormat(ch, NDSP_FORMAT_MONO_PCM16);
+        ndspChnSetMix(ch, bgmMix);
+    }
+
     mainTrackStarted = false;
     musicPaused = false;
     currentTrack = BGM_NONE;

@@ -42,7 +42,7 @@ namespace {
 
     constexpr int PLAYER_MIN_ROW = static_cast<int>(Config::PLAYER_MIN_Y / Config::TILE_SIZE) - 1;
 
-        void startSmartTurn(CentipedeTrain& tr, CentipedeSegment& head, const MushroomGrid& grid, float speed, bool snapToCenter = true) {
+    void startSmartTurn(CentipedeTrain& tr, CentipedeSegment& head, const MushroomGrid& grid, float speed, bool snapToCenter = true) {
         int curCol = pixelToCol(head.x);
         int curRow = pixelToRow(head.y);
         float snapX = colCenterX(curCol);
@@ -75,8 +75,6 @@ namespace {
             head.y = snapY;
         }
 
-         // Original arcade rule: When it touches a wall or a mushroom, it ALWAYS moves to the next row (nextRow)
-        // and reverses its horizontal direction, even if there is a mushroom in the cell above or below it.
         if (nextRow >= minAllowedRow && nextRow < Config::GRID_ROWS) {
             tr.turning = true;
             tr.targetY = rowCenterY(nextRow);
@@ -90,7 +88,7 @@ namespace {
     }
 }
 
-void EnemyManager::spawnTrain(float startX, float startY, int dirX, int length, float speed, WaveStyle style) {
+void EnemyManager::spawnTrain(float startX, float startY, int dirX, int length, float speed, WaveStyle style, bool isBoss, bool hyperFrenzy) {
     if (length <= 0) return;
 
     float alignedY = rowCenterY(pixelToRow(startY));
@@ -110,6 +108,8 @@ void EnemyManager::spawnTrain(float startX, float startY, int dirX, int length, 
     train.climbTopY = Config::PLAYER_MIN_Y - Config::TILE_SIZE + (std::rand() % 2) * Config::TILE_SIZE;
     train.aiTimer = 70 + (std::rand() % 80);
     train.style = style;
+    train.isBoss = isBoss;
+    train.hyperFrenzy = hyperFrenzy;
 
     size_t totalPoints = static_cast<size_t>(length) * followDelay + 6;
     for (size_t p = 0; p < totalPoints; p++) {
@@ -127,6 +127,14 @@ void EnemyManager::spawnTrain(float startX, float startY, int dirX, int length, 
         seg.y = alignedY;
         seg.dirX = dirX;
         seg.isHead = (i == 0);
+        if (isBoss) {
+            seg.hp = (i == 0) ? 5 : 3;
+            seg.colorSlot = (i == 0) ? 1 : ((i - 1) % 4); // 0=Green, 1=Red, 2=Orange, 3=Fuchsia
+        } else {
+            seg.hp = 1;
+            seg.colorSlot = 0;
+        }
+        seg.hitFlash = 0;
         train.segments.push_back(seg);
     }
 
@@ -135,26 +143,37 @@ void EnemyManager::spawnTrain(float startX, float startY, int dirX, int length, 
 
 void EnemyManager::spawnLevel(int level) {
     trains.clear();
-
     bonusMode = false;
+    bossMaxHp = 0;
 
     float baseSpeed = 1.62f + (level - 1) * 0.13f;
     if (baseSpeed > 3.10f) baseSpeed = 3.10f;
 
-    bool isTripleWave = (level >= 6);
-    bool isTwinWave   = (level >= 3 && level < 6);
-    bool isFrenzyWave = (level % 5 == 0);
-    float speed = isFrenzyWave ? (baseSpeed * 1.20f) : baseSpeed;
+    bool isBossWave        = (level % 11 == 0);
+    bool isHyperFrenzyWave = (!isBossWave && (level == 9 || level == 10));
+    bool isTripleWave      = (!isBossWave && level >= 6);
+    bool isTwinWave        = (!isBossWave && level >= 3 && level < 6);
+    bool isFrenzyWave      = (!isBossWave && (level % 5 == 0 || isHyperFrenzyWave));
+
+    float speed = isHyperFrenzyWave ? (baseSpeed * 0.96f)
+                : (isFrenzyWave     ? (baseSpeed * 1.20f)
+                : (isBossWave       ? (baseSpeed * 1.12f)
+                : (isTripleWave     ? (baseSpeed * 0.90f)
+                                    : baseSpeed)));
 
     WaveStyle style = WaveStyle::NORMAL;
-    if (isFrenzyWave)      style = WaveStyle::FRENZY;
-    else if (isTripleWave) style = WaveStyle::THREE;
-    else if (isTwinWave)   style = WaveStyle::TWIN;
+    if (isBossWave || isFrenzyWave || isHyperFrenzyWave) style = WaveStyle::FRENZY;
+    else if (isTripleWave)                               style = WaveStyle::THREE;
+    else if (isTwinWave)                                 style = WaveStyle::TWIN;
 
-    if (isTripleWave) {
-        spawnTrain(136.0f, rowCenterY(0), 1, 9, speed, style);
-        spawnTrain(Config::TOP_WIDTH - 136.0f, rowCenterY(1), -1, 9, speed, style);
-        spawnTrain(168.0f, rowCenterY(2), 1, 9, speed, style);
+    if (isBossWave) {
+        int bossLen = 14;
+        spawnTrain(200.0f, rowCenterY(0), 1, bossLen, speed, WaveStyle::FRENZY, true, false);
+        bossMaxHp = 5 + (bossLen - 1) * 3; // 44 HP total
+    } else if (isTripleWave) {
+        spawnTrain(136.0f, rowCenterY(0), 1, 7, speed, style, false, isHyperFrenzyWave);
+        spawnTrain(Config::TOP_WIDTH - 136.0f, rowCenterY(1), -1, 7, speed, style, false, isHyperFrenzyWave);
+        spawnTrain(168.0f, rowCenterY(2), 1, 7, speed, style, false, isHyperFrenzyWave);
     } else if (isTwinWave) {
         spawnTrain(136.0f, rowCenterY(0), 1, 10, speed, style);
         spawnTrain(Config::TOP_WIDTH - 136.0f, rowCenterY(1), -1, 10, speed, style);
@@ -179,8 +198,10 @@ void EnemyManager::spawnLevel(int level) {
 }
 
 void EnemyManager::spawnBonusWave(int level) {
+    (void)level;
     trains.clear();
     bonusMode = true;
+    bossMaxHp = 0;
 
     spider.active = false;
     spider.spawnTimer = 25;
@@ -197,7 +218,6 @@ void EnemyManager::spawnBonusWave(int level) {
     extraHeadTimer = 45;
 }
 
-
 void EnemyManager::clearTransientEnemies() {
     spider.active = false;
     spider.spawnTimer = 140;
@@ -209,17 +229,42 @@ void EnemyManager::clearTransientEnemies() {
 
 bool EnemyManager::isEnragedActive() const {
     for (const auto& t : trains) {
-        if (t.style == WaveStyle::FRENZY) return true;
+        if (t.style == WaveStyle::FRENZY || t.hyperFrenzy) return true;
     }
     return false;
+}
+
+bool EnemyManager::isBossActive() const {
+    for (const auto& t : trains) {
+        if (t.isBoss) return true;
+    }
+    return false;
+}
+
+int EnemyManager::getBossHp() const {
+    int total = 0;
+    for (const auto& t : trains) {
+        if (t.isBoss) {
+            for (const auto& seg : t.segments) {
+                total += seg.hp;
+            }
+        }
+    }
+    return total;
 }
 
 void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundManager& sound, bool& playerHit, std::vector<HitEvent>& events) {
     playerHit = false;
 
-    if (trains.size() == 1 && trains[0].segments.size() == 1) {
-        trains[0].segments[0].isHead = true;
-        trains[0].style = WaveStyle::FRENZY;
+    for (auto& tr : trains) {
+        for (auto& seg : tr.segments) {
+            if (seg.hitFlash > 0) seg.hitFlash--;
+        }
+    }
+
+    if (trains.size() == 1 && trains[0].segments.size() == 1 && !trains[0].isBoss && !trains[0].hyperFrenzy) {
+    trains[0].segments[0].isHead = true;
+    trains[0].style = WaveStyle::FRENZY;
     }
 
     float baseSpeed = 1.62f + (level - 1) * 0.13f;
@@ -244,7 +289,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
     for (auto& b : player.getBullets()) {
         if (!b.active) continue;
 
-        // Ragno (300 / 600 / 900 pt)
+        // Spider (300 / 600 / 900 pt)
         if (spider.active && std::fabs(b.x - spider.x) < 11.0f && std::fabs(b.y - spider.y) < 11.0f) {
             float distY = std::fabs(spider.y - player.getY());
             int pts = (distY < 32.0f) ? 900 : ((distY < 64.0f) ? 600 : 300);
@@ -258,18 +303,18 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
 
         // Flea (2 hits in normal mode, 1 hit in bonus stage)
         if (flea.active && std::fabs(b.x - flea.x) < 10.0f && std::fabs(b.y - flea.y) < 10.0f) {
-        b.active = false;
-        flea.hp--;
-        if (!bonusMode && flea.hp == 1) {
-            flea.vy *= 1.85f;
-            sound.play(SFX_MUSHROOM);
-            events.push_back({flea.x, flea.y, 10, C2D_Color32(120, 220, 255, 255), false, EnemyType::NONE});
-        } else {
-            events.push_back({flea.x, flea.y, 200, C2D_Color32(90, 210, 255, 255), true, EnemyType::FLEA});
-            flea.active = false;
-            flea.spawnTimer = bonusMode ? 22 : 110;
-        }
-        continue;
+                        b.active = false;
+            flea.hp--;
+            if (!bonusMode && flea.hp == 1) {
+                flea.vy *= 1.85f;
+                sound.play(SFX_MUSHROOM);
+                events.push_back({flea.x, flea.y, 10, C2D_Color32(120, 220, 255, 255), false, EnemyType::NONE});
+            } else {
+                events.push_back({flea.x, flea.y, 200, C2D_Color32(90, 210, 255, 255), true, EnemyType::FLEA});
+                flea.active = false;
+                flea.spawnTimer = bonusMode ? 22 : 110;
+            }
+            continue;
         }
 
         // Scorpion (1 hit -> 1000 points)
@@ -281,12 +326,12 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
             continue;
         }
 
-        // Centipede
+        // Centipede / Boss
         bool hitSomething = false;
 
-        for (size_t tIdx = 0; tIdx < trains.size() && !hitSomething; tIdx++) {
+            for (size_t tIdx = 0; tIdx < trains.size() && !hitSomething; tIdx++) {
             CentipedeTrain& tr = trains[tIdx];
-            bool isFrenzy = (tr.style == WaveStyle::FRENZY);
+            bool isFrenzy = (tr.style == WaveStyle::FRENZY || tr.hyperFrenzy);
 
             for (size_t sIdx = 0; sIdx < tr.segments.size(); sIdx++) {
                 CentipedeSegment& seg = tr.segments[sIdx];
@@ -294,14 +339,22 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                     b.active = false;
                     hitSomething = true;
 
+                    seg.hp--;
+                    seg.hitFlash = 5;
+
+                    // Armored Boss segment still alive -> flash & spark without splitting yet
+                    if (seg.hp > 0) {
+                        sound.play(SFX_MUSHROOM);
+                        events.push_back({seg.x, seg.y, 25, C2D_Color32(255, 245, 130, 255), false, EnemyType::NONE});
+                        break;
+                    }
+
                     int pts = seg.isHead ? (isFrenzy ? 300 : 100) : (isFrenzy ? 30 : 10);
                     u32 col = isFrenzy ? C2D_Color32(255, 90, 40, 255)
                                        : (seg.isHead ? C2D_Color32(255, 220, 40, 255) : C2D_Color32(60, 240, 90, 255));
 
-                    // Counts one centipede as eliminated only when this centipede train is completely destroyed
                     bool trainDestroyed = (tr.segments.size() == 1);
                     events.push_back({seg.x, seg.y, pts, col, true, trainDestroyed ? EnemyType::CENTIPEDE : EnemyType::NONE});
-
 
                     if ((std::rand() % 100) < 65) {
                         int hitCol = pixelToCol(seg.x);
@@ -331,8 +384,14 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                         rearTrain.climbTopY = Config::PLAYER_MIN_Y - Config::TILE_SIZE + (std::rand() % 2) * Config::TILE_SIZE;
                         rearTrain.aiTimer = 60 + (std::rand() % 60);
                         rearTrain.style = tr.style;
+                        rearTrain.isBoss = tr.isBoss;
+                        rearTrain.hyperFrenzy = tr.hyperFrenzy;
 
-                        float splitSpeed = isFrenzy ? (baseSpeed * 1.20f) : baseSpeed;
+                        float splitSpeed = tr.hyperFrenzy ? baseSpeed
+                                        : (isFrenzy      ? (baseSpeed * 1.20f)
+                                        : (tr.isBoss     ? (baseSpeed * 1.15f)
+                                        : baseSpeed));
+
                         size_t followDelay = static_cast<size_t>(std::round(segmentSpacing / splitSpeed));
                         if (followDelay < 1) followDelay = 1;
 
@@ -359,7 +418,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                             rearTrain.path.push_back({px, lastSeg.y, lastSeg.dirX, lastSeg.angle});
                         }
 
-                                                int rCol = pixelToCol(rearTrain.segments[0].x);
+                        int rCol = pixelToCol(rearTrain.segments[0].x);
                         int rRow = pixelToRow(rearTrain.segments[0].y);
                         if (rRow >= Config::GRID_ROWS - 1) {
                             rearTrain.inPlayerZone = true;
@@ -416,8 +475,13 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         if (tr.segments.empty()) continue;
 
         bool isFrenzy = (tr.style == WaveStyle::FRENZY);
-        float speedOffset = (tIdx % 3 == 0) ? 1.0f : ((tIdx % 3 == 1) ? 1.06f : 0.94f);
-        float speed = (isFrenzy ? (baseSpeed * 1.20f) : baseSpeed) * speedOffset;
+        float speedOffset = tr.isBoss ? 1.0f : ((tIdx % 3 == 0) ? 1.0f : ((tIdx % 3 == 1) ? 1.06f : 0.94f));
+        float rawSpeed = tr.hyperFrenzy ? baseSpeed
+                       : (tr.isBoss     ? (baseSpeed * 1.15f)
+                       : (isFrenzy      ? (baseSpeed * 1.20f)
+                                        : baseSpeed));
+
+        float speed = rawSpeed * speedOffset;
 
         size_t followDelay = static_cast<size_t>(std::round(segmentSpacing / speed));
         if (followDelay < 1) followDelay = 1;
@@ -427,7 +491,6 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
 
         if (tr.aiTimer > 0) tr.aiTimer--;
 
-        // Tight zigzag vertical dive all the way to the bottom (identical to the original arcade version)
         if (tr.poisonDiving) {
             int col = pixelToCol(head.x);
             float leftX  = colCenterX(std::max(0, col - 1));
@@ -445,7 +508,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
             tr.turning = false;
 
             if (head.y >= MAX_Y) {
-                head.y = MAX_Y;
+                                head.y = MAX_Y;
                 tr.poisonDiving = false;
                 tr.inPlayerZone = true;
                 tr.justTurned = true;
@@ -568,7 +631,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         }
     }
 
-        // Extra solitary heads on the sides
+    // Extra solitary heads on the sides (disabled during Boss waves so the Boss stays the star)
     bool anyClimbing = false;
     int singleHeadsCount = 0;
     for (const auto& tr : trains) {
@@ -577,7 +640,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
     }
 
     int maxExtraHeads = bonusMode ? 4 : 2;
-    if ((bonusMode || anyClimbing) && singleHeadsCount < maxExtraHeads) {
+    if (!isBossActive() && (bonusMode || anyClimbing) && singleHeadsCount < maxExtraHeads) {
         extraHeadTimer--;
         if (extraHeadTimer <= 0) {
             bool fromLeft = (std::rand() % 2 == 0);
@@ -601,11 +664,12 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                 float headSpeed = baseSpeed * (1.12f + (singleHeadsCount * 0.06f));
 
                 WaveStyle waveStyle = WaveStyle::NORMAL;
-                if (bonusMode || level % 5 == 0) waveStyle = WaveStyle::FRENZY;
-                else if (level >= 6)             waveStyle = WaveStyle::THREE;
-                else if (level >= 3)             waveStyle = WaveStyle::TWIN;
+                if (bonusMode || level % 5 == 0 || level == 9 || level == 10) waveStyle = WaveStyle::FRENZY;
+                else if (level >= 6)                                           waveStyle = WaveStyle::THREE;
+                else if (level >= 3)                                           waveStyle = WaveStyle::TWIN;
 
                 spawnTrain(spawnX, spawnY, dirX, 1, headSpeed, waveStyle);
+                trains.back().hyperFrenzy = (level == 9 || level == 10);
                 trains.back().dirY = bonusMode ? 1 : -1;
                 trains.back().inPlayerZone = !bonusMode;
                 extraHeadTimer = bonusMode ? 55 : std::max(140, 260 - level * 12);
@@ -617,9 +681,13 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         extraHeadTimer = bonusMode ? 45 : 180;
     }
 
-    // 3. Spider Update (bounces multiple times in the lower area, just like in the arcade version)
+    // 3. Spider Update
     float spiderSpeed = 1.55f + (level - 1) * 0.14f;
     if (spiderSpeed > 2.75f) spiderSpeed = 2.75f;
+    if (!bonusMode && (level >= 6 || isEnragedActive() || isBossActive())) {
+        spiderSpeed *= 0.86f;
+    }
+
 
     if (!spider.active) {
         spider.spawnTimer--;
@@ -633,7 +701,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
             spider.vy = (std::rand() % 2 == 0) ? (spiderSpeed * 1.15f) : -(spiderSpeed * 1.15f);
             spider.moveTimer = 18 + (std::rand() % 18);
             spider.soundTimer = 0;
-            spider.bouncesLeft = 2 + (std::rand() % 3); // Bounces 2–4 times before going out
+            spider.bouncesLeft = 2 + (std::rand() % 3);
         }
     } else {
         if (spider.soundTimer > 0) {
@@ -667,7 +735,6 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
             spider.vy = -(spiderSpeed * 1.15f);
         }
 
-        // Bounces off the side edges as long as bouncesLeft > 0, then exits the scene
         if (spider.travelDir == 1 && spider.x > Config::TOP_WIDTH - 8.0f) {
             if (spider.bouncesLeft > 0) {
                 spider.bouncesLeft--;
@@ -704,7 +771,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         }
     }
 
-    // 4. Flea Update (continuous rain with 1 HP and no mushroom drops during Bonus Stage)
+    // 4. Flea Update
     if (bonusMode || level >= 2) {
         if (!flea.active) {
             if (!scorpion.active) {
@@ -712,7 +779,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                 if (flea.spawnTimer <= 0 && (bonusMode || grid.countInPlayerZone() < 5)) {
                     int col = std::rand() % Config::GRID_COLS;
                     flea.active = true;
-                    flea.x = colCenterX(col);
+                                        flea.x = colCenterX(col);
                     flea.y = -8.0f;
                     flea.vy = (bonusMode ? 2.85f : 2.35f) + std::min(level * 0.08f, 0.95f);
                     flea.hp = bonusMode ? 1 : 2;
@@ -723,7 +790,6 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         } else {
             flea.y += flea.vy;
 
-            // Places mushrooms along empty cells only in normal mode while unharmed (hp == 2)
             if (!bonusMode && flea.hp == 2 && flea.y >= 16.0f && flea.y < (Config::GRID_ROWS - 1) * Config::TILE_SIZE) {
                 int curRow = pixelToRow(flea.y);
                 if (curRow < Config::GRID_ROWS - 1 && curRow != flea.lastDropRow) {
@@ -735,7 +801,6 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                         bool nearPlayer = (std::fabs(cellX - player.getX()) < 16.0f &&
                                            std::fabs(cellY - player.getY()) < 16.0f);
 
-                        // Prevent the mushroom from spawning on top of a segment of the centipede or directly in front of its head
                         bool onCentipede = false;
                         for (const auto& tr : trains) {
                             for (const auto& seg : tr.segments) {
@@ -769,7 +834,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
         }
     }
 
-    // 5. Scorpion Upgrade (Scorpion - level 4+, never used with Flea; it moves through and poisons mushrooms)
+    // 5. Scorpion Update
     if (level >= 4) {
         if (!scorpion.active) {
             if (!flea.active) {
@@ -779,7 +844,7 @@ void EnemyManager::update(int level, MushroomGrid& grid, Player& player, SoundMa
                     bool fromLeft = (std::rand() % 2 == 0);
                     scorpion.dirX = fromLeft ? 1 : -1;
                     scorpion.x = fromLeft ? -10.0f : Config::TOP_WIDTH + 10.0f;
-                    int row = 2 + (std::rand() % 8); // Parte medio-alta dello schermo (righe 2..9)
+                    int row = 2 + (std::rand() % 8);
                     scorpion.y = rowCenterY(row);
                     float scorpSpeed = 2.05f + std::min(level * 0.09f, 1.15f);
                     scorpion.vx = scorpion.dirX * scorpSpeed;
@@ -824,7 +889,29 @@ void EnemyManager::render(C2D_SpriteSheet sheet, int animTimer, float shakeX, fl
             int segFrame = ((animTimer / 5) + i) % 2;
             size_t idx = 0;
 
-            if (seg.isHead) {
+            if (tr.isBoss) {
+                if (seg.isHead) {
+                    // Dedicated yellow head for the Chroma Boss (stays yellow even after splitting)
+                    idx = (segFrame == 0) ? sprites_chroma_head_0_idx : sprites_chroma_head_1_idx;
+                } else {
+                    // Alternating body colors: 0 = Green, 1 = Red, 2 = Fuchsia, 3 = Orange
+                    switch (seg.colorSlot) {
+                        case 1:
+                            idx = (segFrame == 0) ? sprites_centipede_body_0_frenzy_idx : sprites_centipede_body_1_frenzy_idx;
+                            break;
+                        case 2:
+                            idx = (segFrame == 0) ? sprites_centipede_body_0_twin_idx : sprites_centipede_body_1_twin_idx;
+                            break;
+                        case 3:
+                            idx = (segFrame == 0) ? sprites_centipede_body_0_three_idx : sprites_centipede_body_1_three_idx;
+                            break;
+                        default:
+                            idx = (segFrame == 0) ? sprites_centipede_body_0_idx : sprites_centipede_body_1_idx;
+                            break;
+                    }
+                }
+            }
+            else if (seg.isHead) {
                 switch (tr.style) {
                     case WaveStyle::FRENZY:
                         idx = (segFrame == 0) ? sprites_centipede_head_0_frenzy_idx : sprites_centipede_head_1_frenzy_idx;
@@ -856,7 +943,6 @@ void EnemyManager::render(C2D_SpriteSheet sheet, int animTimer, float shakeX, fl
                 }
             }
 
-            // The head is raised slightly higher than the body to create a three-dimensional effect
             float depth = seg.isHead ? -0.25f : -0.45f;
             C2D_Sprite spr;
             C2D_SpriteFromSheet(&spr, sheet, idx);
@@ -866,7 +952,14 @@ void EnemyManager::render(C2D_SpriteSheet sheet, int animTimer, float shakeX, fl
             float drawAngle = (seg.dirX == -1) ? -seg.angle : seg.angle;
             C2D_SpriteSetScale(&spr, static_cast<float>(seg.dirX), 1.0f);
             C2D_SpriteSetRotation(&spr, drawAngle);
-            drawBrightSprite(&spr);
+
+            if (seg.hitFlash > 0 && (seg.hitFlash % 2 == 1)) {
+                C2D_ImageTint flashTint;
+                C2D_PlainImageTint(&flashTint, C2D_Color32(255, 255, 255, 255), 0.75f);
+                C2D_DrawSpriteTinted(&spr, &flashTint);
+            } else {
+                drawBrightSprite(&spr);
+            }
         }
     }
 

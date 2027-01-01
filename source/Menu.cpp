@@ -170,8 +170,8 @@ void Menu::update(u32 kDown, bool screenTapped, touchPosition tapPos, bool isPau
 
         // 6. RANK tab actions (Edit Name / Refresh / Submit High Score)
     if (activeTab == 3) {
-        bool tapName    = screenTapped && (tapPos.px >= 12 && tapPos.px <= 198 && tapPos.py >= 34 && tapPos.py <= 54);
-        bool tapRefresh = screenTapped && (tapPos.px >= 204 && tapPos.px <= 308 && tapPos.py >= 34 && tapPos.py <= 54);
+        bool tapName    = screenTapped && (tapPos.px >= 12 && tapPos.px <= 194 && tapPos.py >= 35 && tapPos.py <= 54);
+        bool tapRefresh = screenTapped && (tapPos.px >= 206 && tapPos.px <= 308 && tapPos.py >= 35 && tapPos.py <= 54);
         bool tapSubmit  = screenTapped && (tapPos.px >= 50 && tapPos.px <= 270 && tapPos.py >= 192 && tapPos.py <= 212);
 
         if (tapName || (kDown & KEY_Y)) {

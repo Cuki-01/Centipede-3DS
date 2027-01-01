@@ -33,6 +33,9 @@ struct CentipedeSegment {
     int dirX;
     float angle = 0.0f;
     bool isHead;
+    int hp = 1;
+    int hitFlash = 0;
+    int colorSlot = 0; // 0 = Green, 1 = Red, 2 = Orange, 3 = Fuchsia
 };
 
 struct CentipedeTrain {
@@ -52,6 +55,8 @@ struct CentipedeTrain {
     int escapeCol = -1;
     int escapeRow = -1;
     WaveStyle style = WaveStyle::NORMAL;
+    bool isBoss = false;
+    bool hyperFrenzy = false;
 };
 
 struct Spider {
@@ -100,6 +105,9 @@ public:
     bool isCentipedeCleared() const { return !bonusMode && trains.empty(); }
     bool isEnragedActive() const;
     bool isBonusMode() const { return bonusMode; }
+    bool isBossActive() const;
+    int getBossHp() const;
+    int getBossMaxHp() const { return bossMaxHp; }
 
 private:
     std::vector<CentipedeTrain> trains;
@@ -109,6 +117,7 @@ private:
     int stepSoundTimer = 0;
     int extraHeadTimer = 240;
     bool bonusMode = false;
+    int bossMaxHp = 0;
 
-    void spawnTrain(float startX, float startY, int dirX, int length, float speed, WaveStyle style);
+    void spawnTrain(float startX, float startY, int dirX, int length, float speed, WaveStyle style, bool isBoss = false, bool hyperFrenzy = false);
 };

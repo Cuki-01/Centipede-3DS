@@ -62,17 +62,23 @@ void Game::handleMenuActions(const MenuActions& actions) {
         SaveManager::resetStats(stats, highScore);
     }
     if (actions.editName) {
-        if (leaderboard.promptPlayerName(stats.playerName, stats.playerName)) {
-            saveHighScore();
+        u32 wifiStatus = 0;
+        if (R_SUCCEEDED(ACU_GetWifiStatus(&wifiStatus)) && wifiStatus != 0) {
+            if (leaderboard.promptPlayerName(stats.playerName, stats.playerName)) {
+                saveHighScore();
+            }
         }
     }
     if (actions.refreshRank) {
         leaderboard.fetchTop10();
     }
     if (actions.submitRank && stats.highScore > 0) {
-        if (std::strcmp(stats.playerName, "PLAYER") == 0) {
-            leaderboard.promptPlayerName(stats.playerName, stats.playerName);
-            saveHighScore();
+        u32 wifiStatus = 0;
+        if (R_SUCCEEDED(ACU_GetWifiStatus(&wifiStatus)) && wifiStatus != 0) {
+            if (std::strcmp(stats.playerName, "PLAYER") == 0) {
+                leaderboard.promptPlayerName(stats.playerName, stats.playerName);
+                saveHighScore();
+            }
         }
         leaderboard.submitScore(stats.consoleId, stats.playerName, stats.highScore, stats.maxLevel);
     }
@@ -113,6 +119,7 @@ void Game::triggerAchievement(AchievementFlag flag) {
 }
 
 void Game::startNewGame() {
+    sound.stopMusic();
     powerUpCooldown = 0;
     score = 0;
     isBonusStage = false;
@@ -182,7 +189,11 @@ void Game::startLevel(int lvl) {
     enemies.spawnLevel(lvl);
 
     char buf[64];
-    if (lvl % 5 == 0 && lvl >= 6) {
+    if (lvl % 11 == 0) {
+        std::snprintf(buf, sizeof(buf), "LEVEL %d - CHROMA BOSS!", lvl);
+    } else if (lvl == 9 || lvl == 10) {
+        std::snprintf(buf, sizeof(buf), "LEVEL %d - HYPER FRENZY!", lvl);
+    } else if (lvl % 5 == 0 && lvl >= 6) {
         std::snprintf(buf, sizeof(buf), "LEVEL %d - TRIPLE FRENZY!", lvl);
     } else if (lvl % 5 == 0) {
         std::snprintf(buf, sizeof(buf), "LEVEL %d - TWIN FRENZY!", lvl);
@@ -284,7 +295,7 @@ void Game::update(u32 kDown, u32 kHeld) {
         return;
     }
 
-        if (state == GameState::PAUSED) {
+      if (state == GameState::PAUSED) {
         sound.pauseMusic(true);
 
         MenuActions actions;
@@ -317,6 +328,7 @@ void Game::update(u32 kDown, u32 kHeld) {
                     return;
                 } else if (tapPos.py >= 191 && tapPos.py <= 216) {
                     pauseSelection = 1;
+                    sound.stopMusic();
                     sound.play(SFX_MUSHROOM);
                     triggerFadeTo(GameState::TITLE, false);
                     return;
@@ -328,6 +340,7 @@ void Game::update(u32 kDown, u32 kHeld) {
                     waitReleaseFire = true;
                     sound.setMusic(resumeTrack);
                 } else {
+                    sound.stopMusic();
                     sound.play(SFX_MUSHROOM);
                     triggerFadeTo(GameState::TITLE, false);
                 }
@@ -479,16 +492,19 @@ void Game::update(u32 kDown, u32 kHeld) {
             b.active = false;
             sound.play(SFX_MUSHROOM);
             spawnExplosion(b.x, hitY, destroyed ? C2D_Color32(255, 70, 70, 255) : C2D_Color32(80, 230, 90, 255), destroyed ? 10 : 5);
-                        if (destroyed) {
+            if (destroyed) {
                 stats.mushroomsDestroyed++;
                 score += 1 * combo;
-                if (!isBonusStage && drops.empty() && powerUpCooldown == 0 && (std::rand() % 100) < 6) {
+                int dropChance = (level >= 6) ? 12 : 4;
+                int cooldownFrames = (level >= 6) ? 320 : 540;
+                int shieldChance = (level >= 6) ? 35 : 30;
+                if (!isBonusStage && drops.empty() && powerUpCooldown == 0 && (std::rand() % 100) < dropChance) {
                     int dropType = 0;
-                    if (!player.isShieldActive() && (std::rand() % 100) < 30) {
+                    if (!player.isShieldActive() && (std::rand() % 100) < shieldChance) {
                         dropType = 1;
                     }
                     drops.push_back({b.x, hitY, dropType});
-                    powerUpCooldown = 480;
+                    powerUpCooldown = cooldownFrames;
                 }
             }
         }
@@ -666,7 +682,20 @@ void Game::update(u32 kDown, u32 kHeld) {
             level++;
             startLevel(level);
         }
-    } else if (enemies.isCentipedeCleared()) {
+        } else if (enemies.isCentipedeCleared()) {
+        if (level % 11 == 0) {
+            score += 5000;
+            if (score > highScore) {
+                highScore = score;
+                newRecordAchieved = true;
+            }
+            if (score >= 75000) {
+                triggerAchievement(ACH_ARCADE_MASTER);
+            }
+            if (lives < 6) lives++;
+            bonusSummaryText = "CHROMA BOSS DEFEATED! +5000!";
+            bonusSummaryTimer = 140;
+        }
         triggerAchievement(ACH_FIRST_BLOOD);
         flawlessWaveStreak++;
         if (flawlessWaveStreak >= 3) {
@@ -751,7 +780,7 @@ void Game::renderTop(float eyeOffset) {
         drawText(topTextBuf, "CENTIPEDE", 203.0f, 67.0f, 1.38f, C2D_Color32(10, 75, 25, 255), true);
         drawText(topTextBuf, "CENTIPEDE", 200.0f + e * 0.90f, 64.0f, 1.38f, green, true);
         drawText(topTextBuf, "3DS ARCADE EDITION", 200.0f + e * 0.55f, 106.0f, 0.55f, yellow, true);
-        drawText(topTextBuf, "v1.3", 18.0f, 216.0f, 0.55f, gray, false, false);
+        drawText(topTextBuf, "v1.4", 18.0f, 216.0f, 0.55f, gray, false, false);
         drawText(topTextBuf, "by Cuki", 382.0f, 216.0f, 0.55f, gray, false, true);
 
         if (fadeAlpha > 0.0f) {
@@ -807,11 +836,47 @@ void Game::renderTop(float eyeOffset) {
         std::snprintf(tBuf, sizeof(tBuf), "BONUS: %02ds", secsLeft);
         u32 timerCol = (secsLeft <= 5 && (animTimer / 8) % 2 == 0) ? C2D_Color32(255, 70, 70, 255) : C2D_Color32(70, 235, 255, 255);
         drawText(topTextBuf, tBuf, 200.0f + e * 0.80f, 8.0f, 0.65f, timerCol, true);
+    } else if (enemies.isBossActive() && state == GameState::PLAYING) {
+        int curHp = enemies.getBossHp();
+        int maxHp = enemies.getBossMaxHp();
+        float ratio = (maxHp > 0) ? (static_cast<float>(curHp) / static_cast<float>(maxHp)) : 0.0f;
+        if (ratio < 0.0f) ratio = 0.0f;
+        if (ratio > 1.0f) ratio = 1.0f;
+
+        float barW = 190.0f;
+        float barH = 10.0f;
+        float barX = (400.0f - barW) * 0.5f + e * 0.80f;
+        float barY = 7.0f;
+        float t    = 1.5f;
+
+        u32 glassBg   = C2D_Color32(10, 14, 24, 28);     // Very transparent dark tint
+        u32 whiteBrd  = C2D_Color32(255, 255, 255, 245); // Crisp white outline
+        u32 redFill   = C2D_Color32(245, 45, 70, 155);   // Translucent red health bar
+        u32 redShine  = C2D_Color32(255, 130, 150, 175); // Subtle top highlight
+
+        // 1. Translucent glass interior
+        C2D_DrawRectSolid(barX, barY, 0.80f, barW, barH, glassBg);
+
+        // 2. Translucent red HP fill
+        float fillW = (barW - 4.0f) * ratio;
+        if (fillW > 0.0f) {
+            C2D_DrawRectSolid(barX + 2.0f, barY + 2.0f, 0.81f, fillW, barH - 4.0f, redFill);
+            C2D_DrawRectSolid(barX + 2.0f, barY + 2.0f, 0.82f, fillW, 1.5f, redShine);
+        }
+
+        // 3. Crisp white outer frame
+        C2D_DrawRectSolid(barX, barY, 0.83f, barW, t, whiteBrd);                        // Top
+        C2D_DrawRectSolid(barX, barY + barH - t, 0.83f, barW, t, whiteBrd);             // Bottom
+        C2D_DrawRectSolid(barX, barY, 0.83f, t, barH, whiteBrd);                        // Left
+        C2D_DrawRectSolid(barX + barW - t, barY, 0.83f, t, barH, whiteBrd);             // Right
+
+        drawText(topTextBuf, "CHROMA BOSS", 200.0f + e * 0.80f, 20.0f, 0.42f, C2D_Color32(255, 255, 255, 240), true);
     }
 
     if (levelBannerTimer > 0 && state == GameState::PLAYING) {
+        bool isHotBanner = (level % 5 == 0 || level == 9 || level == 10 || level % 11 == 0);
         u32 bannerCol = isBonusStage ? C2D_Color32(70, 235, 255, 255)
-                      : ((level % 5 == 0) ? C2D_Color32(255, 90, 50, 255) : yellow);
+                      : (isHotBanner ? C2D_Color32(255, 90, 50, 255) : yellow);
         drawText(topTextBuf, levelBannerText.c_str(), 200.0f + e * 0.80f, 102.0f, 0.80f, bannerCol, true);
     } else if (bonusSummaryTimer > 0 && state == GameState::PLAYING) {
         drawText(topTextBuf, bonusSummaryText.c_str(), 200.0f + e * 0.80f, 76.0f, 0.68f, C2D_Color32(80, 255, 140, 255), true);
@@ -874,7 +939,7 @@ void Game::renderTop(float eyeOffset) {
         C2D_DrawRectSolid(mx + 3.0f, my + 5.0f, 0.88f, 6.0f, 2.0f, goldMain); // Tapered cup
         C2D_DrawRectSolid(mx,        my + 1.0f, 0.88f, 2.0f, 3.0f, cupDark);  // Left-handed neck
         C2D_DrawRectSolid(mx + 10.0f,my + 1.0f, 0.88f, 2.0f, 3.0f, cupDark);  // Right-handed neck
-        C2D_DrawRectSolid(mx + 5.0f, my + 7.0f, 0.88f, 2.0f, 3.0f, cupDark);  //Central stem
+        C2D_DrawRectSolid(mx + 5.0f, my + 7.0f, 0.88f, 2.0f, 3.0f, cupDark);  // Central stem
         C2D_DrawRectSolid(mx + 2.0f, my + 10.0f,0.88f, 8.0f, 2.0f, goldMain); // Pedestal
         C2D_DrawRectSolid(mx + 3.0f, my + 1.0f, 0.89f, 2.0f, 3.0f, cupShine); // Light reflection
 
